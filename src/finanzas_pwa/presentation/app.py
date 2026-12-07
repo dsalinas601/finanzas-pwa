@@ -21,6 +21,10 @@ from finanzas_pwa.presentation.constructores import (
     construir_parametros_fastapi,
 )
 from finanzas_pwa.presentation.errores import registrar_manejadores_errores
+from finanzas_pwa.presentation.rutas_analitica import (
+    crear_router_analitica,
+    crear_router_exportacion,
+)
 from finanzas_pwa.presentation.rutas_nucleo import (
     EmitirEventoFn,
     crear_router_auth,
@@ -111,5 +115,16 @@ def crear_app(
     if servicios.gestionar_plantillas is not None:
         app.include_router(
             crear_router_plantillas(gestionar_plantillas=servicios.gestionar_plantillas),
+        )
+    if servicios.consultar_analitica is not None:
+        app.include_router(
+            crear_router_analitica(consultar_analitica=servicios.consultar_analitica),
+        )
+    if servicios.exportar_reporte is not None:
+        app.include_router(
+            crear_router_exportacion(
+                exportar_reporte=servicios.exportar_reporte,
+                emitir_evento=servicios.emitir_evento,
+            ),
         )
     return app
