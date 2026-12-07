@@ -1,3 +1,92 @@
 """Capa de presentación: adaptadores de entrada HTTP/FastAPI y PWA estática."""
 
-__all__: tuple[str, ...] = ()
+from finanzas_pwa.presentation.app import ServiciosAplicacion, crear_app
+from finanzas_pwa.presentation.constructores import (
+    DEFAULT_API_TITLE,
+    DEFAULT_API_VERSION,
+    MAX_BODY_SIZE_BYTES,
+    APIRouterParams,
+    FastAPIParams,
+    ResponseParams,
+    construir_parametros_fastapi,
+    construir_parametros_response,
+    construir_parametros_router,
+)
+from finanzas_pwa.presentation.errores import (
+    construir_respuesta_error,
+    mapear_excepcion_dominio,
+    registrar_manejadores_errores,
+)
+from finanzas_pwa.presentation.esquemas import (
+    CONFIG_HTTP_ESTRICTO,
+    ESPECIFICACION_VALIDATOR_NUCLEO,
+    ESPECIFICACIONES_FIELD_NUCLEO,
+    ErrorResponse,
+    FieldParams,
+    FieldValidatorParams,
+    HealthResponse,
+    LoginRequest,
+    LogoutResponse,
+    UsuarioResponse,
+    construir_parametros_field,
+    construir_parametros_field_validator,
+)
+from finanzas_pwa.presentation.rutas_nucleo import (
+    EmitirEventoFn,
+    crear_router_auth,
+    crear_router_health,
+)
+from finanzas_pwa.presentation.sesion import (
+    NOMBRE_COOKIE_SESION,
+    RUTAS_API_PUBLICAS,
+    SAMESITE_COOKIE,
+    SEGUNDOS_POR_DIA,
+    ConfiguracionSesionHttp,
+    eliminar_cookie_sesion,
+    es_ruta_api_protegida,
+    establecer_cookie_sesion,
+    obtener_usuario_actual,
+    registrar_middleware_sesion,
+)
+
+__all__: tuple[str, ...] = (
+    "APIRouterParams",
+    "CONFIG_HTTP_ESTRICTO",
+    "ConfiguracionSesionHttp",
+    "DEFAULT_API_TITLE",
+    "DEFAULT_API_VERSION",
+    "ESPECIFICACIONES_FIELD_NUCLEO",
+    "ESPECIFICACION_VALIDATOR_NUCLEO",
+    "EmitirEventoFn",
+    "ErrorResponse",
+    "FastAPIParams",
+    "FieldParams",
+    "FieldValidatorParams",
+    "HealthResponse",
+    "LoginRequest",
+    "LogoutResponse",
+    "MAX_BODY_SIZE_BYTES",
+    "NOMBRE_COOKIE_SESION",
+    "RUTAS_API_PUBLICAS",
+    "ResponseParams",
+    "SAMESITE_COOKIE",
+    "SEGUNDOS_POR_DIA",
+    "ServiciosAplicacion",
+    "UsuarioResponse",
+    "construir_parametros_fastapi",
+    "construir_parametros_field",
+    "construir_parametros_field_validator",
+    "construir_parametros_response",
+    "construir_parametros_router",
+    "construir_respuesta_error",
+    "crear_app",
+    "crear_router_auth",
+    "crear_router_health",
+    "eliminar_cookie_sesion",
+    "es_ruta_api_protegida",
+    "establecer_cookie_sesion",
+    "mapear_excepcion_dominio",
+    "obtener_usuario_actual",
+    "registrar_manejadores_errores",
+    "registrar_middleware_sesion",
+)
