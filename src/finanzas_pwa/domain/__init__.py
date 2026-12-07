@@ -1,5 +1,17 @@
 """Capa de dominio puro de finanzas_pwa (sin dependencias externas)."""
 
+from finanzas_pwa.domain.analitica import (
+    MAX_TOP_GASTOS_INDIVIDUALES,
+    MAX_TOP_HORMIGA,
+    MIN_FRECUENCIA_RECURRENTE,
+    DesgloseItem,
+    GastoRecurrenteItem,
+    ResumenAnalitico,
+    SerieMensualItem,
+    TopHormigaItem,
+    calcular_resumen_analitico,
+    normalizar_descripcion,
+)
 from finanzas_pwa.domain.catalogos import Beneficiario, Categoria, MetodoPago, Pagador
 from finanzas_pwa.domain.entidades import Etiqueta, Gasto, PlantillaRapida, Usuario
 from finanzas_pwa.domain.excepciones import (
@@ -44,9 +56,11 @@ __all__: tuple[str, ...] = (
     "Beneficiario",
     "Categoria",
     "ConflictoError",
+    "DesgloseItem",
     "DominioError",
     "Etiqueta",
     "Gasto",
+    "GastoRecurrenteItem",
     "MAX_DIAS_FUTURO_GASTO",
     "MAX_ETIQUETAS_POR_GASTO",
     "MAX_LONGITUD_DESCRIPCION",
@@ -55,6 +69,9 @@ __all__: tuple[str, ...] = (
     "MAX_LONGITUD_NOMBRE_USUARIO",
     "MAX_LONGITUD_NOTAS",
     "MAX_LONGITUD_SLUG",
+    "MAX_TOP_GASTOS_INDIVIDUALES",
+    "MAX_TOP_HORMIGA",
+    "MIN_FRECUENCIA_RECURRENTE",
     "MONTO_MAX_COP",
     "MONTO_MIN_COP",
     "MetodoPago",
@@ -63,11 +80,16 @@ __all__: tuple[str, ...] = (
     "Pagador",
     "PlantillaRapida",
     "RateLimitError",
+    "ResumenAnalitico",
+    "SerieMensualItem",
+    "TopHormigaItem",
     "Usuario",
     "ValidacionDominioError",
     "ZONA_HORARIA_BOGOTA",
     "asignar_color_etiqueta",
+    "calcular_resumen_analitico",
     "fecha_actual_bogota",
+    "normalizar_descripcion",
     "normalizar_slug",
     "validar_booleano",
     "validar_catalogo",
