@@ -1,0 +1,65 @@
+=== METADATA ===
+Name: argon2-cffi
+Version: 25.1.0
+Summary: Argon2 for Python
+Requires-Python: >=3.8
+
+=== SIGNATURES ===
+
+--- argon2:PasswordHasher ---
+signature: (time_cost: 'int' = 3, memory_cost: 'int' = 65536, parallelism: 'int' = 4, hash_len: 'int' = 32, salt_len: 'int' = 16, encoding: 'str' = 'utf-8', type: 'Type' = <Type.ID: 2>)
+High level class to hash passwords with sensible defaults.
+
+Uses Argon2\ **id** by default and uses a random salt_ for hashing. But it
+can verify any type of Argon2 as long as the hash is correctly encoded.
+
+The reason for this being a class is both for convenience to carry
+parameters and to verify the parameters only *once*.  Any unnecessary
+slowdown when hashing is a tangible advantage for a brute-force attacker.
+
+Args:
+    time_cost:
+        Defines the amount of computation realized and therefore the
+        execution time, given in number of iterations.
+
+    memory_cost: Defines the memory usage, given in kibibytes_.
+
+    parallelism:
+        Defines the number of parallel threads (*changes* the resulting
+        hash value).
+
+    hash_len: Length of the hash in bytes.
+
+    salt_len: Length of random salt to be generated for each password.
+
+    encoding:
+        The Argon2 C library expects bytes.  So if :meth:`hash` or
+        :meth:`verify` are passed a ``str``, it will be encoded using this
+        encoding.
+
+    type:
+        Argon2 type to use.  Only change for interoperability with legacy
+        systems.
+
+.. versionadded:: 16.0.0
+.. versionchanged:: 18.2.0
+   Switch from Argon2i to Argon2id based on the recommendation by the
+   current RFC draft. See also :doc:`parameters`.
+.. versionchanged:: 18.2.0
+   Changed default *memory_cost* to 100 MiB and default *parallelism* to 8.
+.. versionchanged:: 18.2.0 ``verify`` now will determine the type of hash.
+.. versionchanged:: 18.3.0 The Argon2 type is configurable now.
+.. versionadded:: 21.2.0 :meth:`from_parameters`
+.. versionchanged:: 21.2.0
+   Changed defaults to :data:`argon2.profiles.RFC_9106_LOW_MEMORY`.
+
+.. _salt: https://en.wikipedia.org/wiki/Salt_(cryptography)
+.. _kibibytes: https://en.wikipedia.org/wiki/Binary_prefix#kibi
+
+--- argon2.exceptions:VerifyMismatchError ---
+signature: <no inspeccionable: no signature found for builtin type <class 'argon2.exceptions.VerifyMismatchError'>>
+The secret does not match the hash.
+
+Subclass of :exc:`argon2.exceptions.VerificationError`.
+
+.. versionadded:: 16.1.0

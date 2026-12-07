@@ -1,0 +1,27 @@
+# Entorno virtual y Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Cachés de herramientas y pruebas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Datos locales y secretos
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

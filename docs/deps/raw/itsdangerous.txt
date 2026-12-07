@@ -1,0 +1,22 @@
+=== METADATA ===
+Name: itsdangerous
+Version: 2.2.0
+Summary: Safely pass data to untrusted environments and back.
+Requires-Python: >=3.8
+
+=== SIGNATURES ===
+
+--- itsdangerous:URLSafeTimedSerializer ---
+signature: (secret_key: 'str | bytes | cabc.Iterable[str] | cabc.Iterable[bytes]', salt: 'str | bytes | None' = b'itsdangerous', serializer: 't.Any | None' = None, serializer_kwargs: 'dict[str, t.Any] | None' = None, signer: 'type[Signer] | None' = None, signer_kwargs: 'dict[str, t.Any] | None' = None, fallback_signers: 'list[dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]] | None' = None)
+Works like :class:`.TimedSerializer` but dumps and loads into a
+URL safe string consisting of the upper and lowercase character of
+the alphabet as well as ``'_'``, ``'-'`` and ``'.'``.
+
+--- itsdangerous:BadSignature ---
+signature: (message: 'str', payload: 't.Any | None' = None)
+Raised if a signature does not match.
+
+--- itsdangerous:SignatureExpired ---
+signature: (message: 'str', payload: 't.Any | None' = None, date_signed: 'datetime | None' = None)
+Raised if a signature timestamp is older than ``max_age``. This
+is a subclass of :exc:`BadTimeSignature`.
