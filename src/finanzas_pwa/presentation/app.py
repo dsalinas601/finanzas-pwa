@@ -26,6 +26,12 @@ from finanzas_pwa.presentation.rutas_nucleo import (
     crear_router_auth,
     crear_router_health,
 )
+from finanzas_pwa.presentation.rutas_recursos import (
+    crear_router_catalogos,
+    crear_router_etiquetas,
+    crear_router_gastos,
+    crear_router_plantillas,
+)
 from finanzas_pwa.presentation.sesion import (
     ConfiguracionSesionHttp,
     registrar_middleware_sesion,
@@ -88,4 +94,22 @@ def crear_app(
             emitir_evento=servicios.emitir_evento,
         )
     )
+    if servicios.registrar_gasto is not None:
+        app.include_router(
+            crear_router_catalogos(registrar_gasto=servicios.registrar_gasto),
+        )
+        app.include_router(
+            crear_router_gastos(
+                registrar_gasto=servicios.registrar_gasto,
+                emitir_evento=servicios.emitir_evento,
+            )
+        )
+    if servicios.gestionar_etiquetas is not None:
+        app.include_router(
+            crear_router_etiquetas(gestionar_etiquetas=servicios.gestionar_etiquetas),
+        )
+    if servicios.gestionar_plantillas is not None:
+        app.include_router(
+            crear_router_plantillas(gestionar_plantillas=servicios.gestionar_plantillas),
+        )
     return app

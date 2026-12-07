@@ -4,6 +4,7 @@ Concentra las opciones de ``Field``, ``ConfigDict`` y ``field_validator`` verifi
 contra ``docs/deps/raw/pydantic.txt`` exclusivamente dentro de ``presentation/``.
 """
 
+from collections.abc import Callable
 from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -19,6 +20,7 @@ class FieldParams(TypedDict, total=False):
     """Parámetros verificados para ``pydantic.Field``."""
 
     default: object
+    default_factory: Callable[[], object]
     min_length: int
     max_length: int
     ge: int
@@ -40,6 +42,7 @@ _SIN_DEFAULT = object()
 def construir_parametros_field(
     *,
     default: object = _SIN_DEFAULT,
+    default_factory: Callable[[], object] | None = None,
     min_length: int | None = None,
     max_length: int | None = None,
     ge: int | None = None,
@@ -51,6 +54,8 @@ def construir_parametros_field(
     params: FieldParams = {}
     if default is not _SIN_DEFAULT:
         params["default"] = default
+    if default_factory is not None:
+        params["default_factory"] = default_factory
     if min_length is not None:
         params["min_length"] = min_length
     if max_length is not None:

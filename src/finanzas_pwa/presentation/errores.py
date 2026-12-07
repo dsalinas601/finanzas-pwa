@@ -132,12 +132,24 @@ def _traducir_error_validacion(primer_error: Mapping[str, object], campo: str | 
         return f"El campo {etiqueta} debe ser texto."
     if tipo in {"int_parsing", "int_type"}:
         return f"El campo {etiqueta} debe ser un número entero."
-    if tipo == "bool_parsing":
+    if tipo in {"bool_parsing", "bool_type"}:
         return f"El campo {etiqueta} debe ser booleano."
     if tipo == "string_too_short":
         return f"El campo {etiqueta} es demasiado corto o está vacío."
     if tipo == "string_too_long":
         return f"El campo {etiqueta} supera la longitud máxima permitida."
+    if tipo == "greater_than_equal":
+        return f"El campo {etiqueta} está por debajo del valor mínimo permitido."
+    if tipo == "less_than_equal":
+        return f"El campo {etiqueta} supera el valor máximo permitido."
+    if tipo == "too_long":
+        return f"El campo {etiqueta} supera la cantidad máxima permitida."
+    if tipo == "list_type":
+        return f"El campo {etiqueta} debe ser una lista."
+    if tipo == "enum":
+        return f"El valor enviado no pertenece al catálogo permitido para {etiqueta}."
+    if tipo in {"date_from_datetime_parsing", "date_parsing", "date_type"}:
+        return f"El campo {etiqueta} debe ser una fecha válida en formato YYYY-MM-DD."
     if tipo == "value_error" and msg_crudo.startswith("Value error, "):
         return msg_crudo.removeprefix("Value error, ").strip()
     if msg_crudo:
