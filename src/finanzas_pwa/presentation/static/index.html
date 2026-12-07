@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Finanzas">
+  <title>Finanzas Hogar — Control de Gastos COP</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- Pantalla de inicio de sesión -->
+  <main id="vista-login" class="login-shell">
+    <section class="login-card" aria-labelledby="login-titulo">
+      <div class="login-brand">
+        <img src="/static/icons/icon.svg" alt="Logo Finanzas Hogar" class="brand-logo" width="56" height="56">
+        <div>
+          <h1 id="login-titulo" class="login-title">Finanzas Hogar</h1>
+          <p class="login-subtitle">Control privado de gastos en COP</p>
+        </div>
+      </div>
+
+      <form id="form-login" class="stack-md" novalidate>
+        <div class="field">
+          <label for="login-username" class="field-label">Usuario</label>
+          <input
+            id="login-username"
+            name="username"
+            type="text"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            placeholder="daniel o lina"
+            class="input"
+          >
+        </div>
+
+        <div class="field">
+          <label for="login-password" class="field-label">Contraseña</label>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+            placeholder="Ingresa tu contraseña"
+            class="input"
+          >
+        </div>
+
+        <p id="login-error" class="alert-error hidden" role="alert"></p>
+
+        <button id="btn-login" type="submit" class="btn btn-primary btn-block">
+          Iniciar sesión
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Aplicación principal autenticada -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <img src="/static/icons/icon.svg" alt="Finanzas" width="32" height="32" class="topbar-logo">
+          <div>
+            <span class="topbar-title">Finanzas Hogar</span>
+            <span id="usuario-activo-label" class="topbar-user"></span>
+          </div>
+        </div>
+        <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">
+          Cerrar sesión
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Vista 1: Captura / Edición de gastos -->
+      <section id="tab-registrar" class="tab-panel" aria-labelledby="titulo-registrar">
+        <div class="section-header">
+          <div>
+            <h2 id="titulo-registrar" class="section-title">Registrar gasto</h2>
+            <p id="subtitulo-edicion" class="section-subtitle hidden"></p>
+          </div>
+          <button id="btn-cancelar-edicion" type="button" class="btn btn-ghost btn-sm hidden">
+            Cancelar edición
+          </button>
+        </div>
+
+        <!-- Plantillas rápidas -->
+        <div class="card">
+          <div class="card-header-inline">
+            <h3 class="card-title">Plantillas rápidas</h3>
+            <span class="badge-muted">1 toque</span>
+          </div>
+          <div id="lista-plantillas-rapidas" class="chips-wrap" aria-label="Plantillas rápidas">
+            <span class="empty-hint">Sin plantillas aún. Créalas en Ajustes.</span>
+          </div>
+        </div>
+
+        <!-- Formulario principal -->
+        <form id="form-gasto" class="card stack-md" novalidate>
+          <input id="gasto-edit-id" type="hidden" value="">
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="gasto-monto" class="field-label">Monto (COP)</label>
+              <input
+                id="gasto-monto"
+                name="monto_cop"
+                type="text"
+                inputmode="numeric"
+                required
+                placeholder="15000"
+                class="input input-amount"
+              >
+              <span id="gasto-monto-preview" class="field-hint">$ 0</span>
+            </div>
+
+            <div class="field">
+              <label for="gasto-fecha" class="field-label">Fecha</label>
+              <input id="gasto-fecha" name="fecha" type="date" required class="input">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="gasto-descripcion" class="field-label">Descripción</label>
+            <input
+              id="gasto-descripcion"
+              name="descripcion"
+              type="text"
+              maxlength="160"
+              required
+              placeholder="Ej. Almuerzo oficina, mercado semanal, café..."
+              class="input"
+            >
+          </div>
+
+          <div class="field">
+            <span class="field-label">Categoría</span>
+            <div id="chips-categoria" class="chips-wrap" role="radiogroup" aria-label="Categoría"></div>
+          </div>
+
+          <div class="field">
+            <span class="field-label">Etiquetas <span class="field-hint-inline">(máx. 10)</span></span>
+            <div id="chips-etiquetas" class="chips-wrap" aria-label="Etiquetas del gasto"></div>
+            <div class="inline-add">
+              <input
+                id="input-nueva-etiqueta-gasto"
+                type="text"
+                maxlength="40"
+                placeholder="Agregar nueva etiqueta (ej. farmacia)"
+                class="input input-sm"
+              >
+              <button id="btn-agregar-etiqueta-gasto" type="button" class="btn btn-secondary btn-sm">
+                Añadir
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="field-label">Beneficiario</span>
+            <div id="chips-beneficiario" class="chips-wrap" role="radiogroup" aria-label="Beneficiario"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <span class="field-label">Pagado por</span>
+              <div id="chips-pagador" class="chips-wrap" role="radiogroup" aria-label="Pagado por"></div>
+            </div>
+
+            <div class="field">
+              <span class="field-label">Método de pago</span>
+              <div id="chips-metodo" class="chips-wrap" role="radiogroup" aria-label="Método de pago"></div>
+            </div>
+          </div>
+
+          <label class="toggle-row" for="gasto-es-hormiga">
+            <div>
+              <span class="toggle-title">Marcar como gasto hormiga</span>
+              <span class="toggle-help">Pequeño gasto recurrente, independiente de la categoría.</span>
+            </div>
+            <input id="gasto-es-hormiga" name="es_hormiga" type="checkbox" class="toggle-checkbox">
+          </label>
+
+          <div class="field">
+            <label for="gasto-notas" class="field-label">Notas (opcional)</label>
+            <textarea
+              id="gasto-notas"
+              name="notas"
+              rows="2"
+              maxlength="500"
+              placeholder="Detalle adicional..."
+              class="input"
+            ></textarea>
+          </div>
+
+          <p id="gasto-form-error" class="alert-error hidden" role="alert"></p>
+
+          <button id="btn-guardar-gasto" type="submit" class="btn btn-primary btn-block">
+            Guardar gasto
+          </button>
+        </form>
+      </section>
+
+      <!-- Vista 2: Listado y filtros de movimientos -->
+      <section id="tab-movimientos" class="tab-panel hidden" aria-labelledby="titulo-movimientos">
+        <div class="section-header">
+          <h2 id="titulo-movimientos" class="section-title">Movimientos</h2>
+          <span id="movimientos-resumen-pill" class="badge-primary">0 gastos</span>
+        </div>
+
+        <form id="form-filtros-movimientos" class="card stack-sm">
+          <div class="grid-2">
+            <div class="field">
+              <label for="mov-desde" class="field-label">Desde</label>
+              <input id="mov-desde" type="date" class="input input-sm">
+            </div>
+            <div class="field">
+              <label for="mov-hasta" class="field-label">Hasta</label>
+              <input id="mov-hasta" type="date" class="input input-sm">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="mov-categoria" class="field-label">Categoría</label>
+              <select id="mov-categoria" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="mov-etiqueta" class="field-label">Etiqueta</label>
+              <select id="mov-etiqueta" class="input input-sm"></select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="mov-beneficiario" class="field-label">Beneficiario</label>
+              <select id="mov-beneficiario" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="mov-pagador" class="field-label">Pagador</label>
+              <select id="mov-pagador" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="mov-hormiga" class="field-label">Hormiga</label>
+              <select id="mov-hormiga" class="input input-sm">
+                <option value="">Todos</option>
+                <option value="true">Solo hormiga</option>
+                <option value="false">No hormiga</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button type="submit" class="btn btn-primary btn-sm">Aplicar filtros</button>
+            <button id="btn-limpiar-movimientos" type="button" class="btn btn-ghost btn-sm">Limpiar</button>
+          </div>
+        </form>
+
+        <div id="lista-movimientos" class="stack-sm" aria-live="polite"></div>
+      </section>
+
+      <!-- Vista 3: Dashboard analítico y descargas -->
+      <section id="tab-resumen" class="tab-panel hidden" aria-labelledby="titulo-resumen">
+        <div class="section-header">
+          <h2 id="titulo-resumen" class="section-title">Resumen y análisis</h2>
+          <div class="actions-row">
+            <button id="btn-exportar-csv" type="button" class="btn btn-secondary btn-sm">
+              Descargar CSV
+            </button>
+            <button id="btn-exportar-md" type="button" class="btn btn-primary btn-sm">
+              Descargar Markdown
+            </button>
+          </div>
+        </div>
+
+        <!-- Filtros rápidos (@supuesto §8.2) y combinables -->
+        <div class="card stack-sm">
+          <div class="field">
+            <span class="field-label">Periodo rápido</span>
+            <div id="chips-rango-rapido" class="chips-wrap" role="radiogroup" aria-label="Periodo analítico">
+              <button type="button" class="chip chip-active" data-rango="mes_actual">Mes actual</button>
+              <button type="button" class="chip" data-rango="mes_anterior">Mes anterior</button>
+              <button type="button" class="chip" data-rango="ultimos_30_dias">Últimos 30 días</button>
+              <button type="button" class="chip" data-rango="manual">Rango manual</button>
+            </div>
+          </div>
+
+          <div id="grupo-rango-manual" class="grid-2 hidden">
+            <div class="field">
+              <label for="ana-desde" class="field-label">Desde</label>
+              <input id="ana-desde" type="date" class="input input-sm">
+            </div>
+            <div class="field">
+              <label for="ana-hasta" class="field-label">Hasta</label>
+              <input id="ana-hasta" type="date" class="input input-sm">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="ana-categoria" class="field-label">Categoría</label>
+              <select id="ana-categoria" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="ana-etiqueta" class="field-label">Etiqueta</label>
+              <select id="ana-etiqueta" class="input input-sm"></select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="ana-beneficiario" class="field-label">Beneficiario</label>
+              <select id="ana-beneficiario" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="ana-pagador" class="field-label">Pagador</label>
+              <select id="ana-pagador" class="input input-sm"></select>
+            </div>
+            <div class="field">
+              <label for="ana-hormiga" class="field-label">Hormiga</label>
+              <select id="ana-hormiga" class="input input-sm">
+                <option value="">Todos</option>
+                <option value="true">Solo hormiga</option>
+                <option value="false">No hormiga</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button id="btn-aplicar-analitica" type="button" class="btn btn-primary btn-sm">
+              Actualizar análisis
+            </button>
+            <span id="ana-periodo-texto" class="field-hint"></span>
+          </div>
+        </div>
+
+        <!-- Tarjetas KPI -->
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">Total del periodo</span>
+            <strong id="kpi-total" class="kpi-value">$ 0</strong>
+            <span id="kpi-conteo" class="kpi-meta">0 gastos</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Ticket promedio</span>
+            <strong id="kpi-ticket" class="kpi-value">$ 0</strong>
+            <span id="kpi-diario" class="kpi-meta">$ 0 / día</span>
+          </article>
+          <article class="kpi-card kpi-card-amber">
+            <span class="kpi-label">Gastos hormiga</span>
+            <strong id="kpi-hormiga" class="kpi-value">$ 0</strong>
+            <span id="kpi-hormiga-pct" class="kpi-meta">0% (0 gastos)</span>
+          </article>
+        </div>
+
+        <!-- Gráficos locales con Chart.js -->
+        <div class="charts-grid">
+          <article class="card">
+            <h3 class="card-title">Distribución por categoría</h3>
+            <div class="chart-box">
+              <canvas id="chart-categorias" aria-label="Gráfico por categoría"></canvas>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3 class="card-title">Gastos por etiqueta</h3>
+            <p class="card-note">Un gasto con varias etiquetas suma en cada una (totales no excluyentes).</p>
+            <div class="chart-box">
+              <canvas id="chart-etiquetas" aria-label="Gráfico por etiqueta"></canvas>
+            </div>
+          </article>
+
+          <article class="card chart-wide">
+            <h3 class="card-title">Comparativo mensual</h3>
+            <div class="chart-box">
+              <canvas id="chart-mensual" aria-label="Gráfico mensual"></canvas>
+            </div>
+          </article>
+        </div>
+
+        <!-- Desgloses detallados -->
+        <div class="grid-2">
+          <article class="card">
+            <h3 class="card-title">Por beneficiario</h3>
+            <div id="tabla-beneficiario" class="mini-list"></div>
+          </article>
+
+          <article class="card">
+            <h3 class="card-title">Por pagador</h3>
+            <p class="card-note">Compartido = bolsillo familiar común (conciliación externa).</p>
+            <div id="tabla-pagador" class="mini-list"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <h3 class="card-title">Por método de pago</h3>
+            <div id="tabla-metodo" class="mini-list"></div>
+          </article>
+
+          <article class="card">
+            <h3 class="card-title">Top gastos hormiga</h3>
+            <div id="tabla-top-hormiga" class="mini-list"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <h3 class="card-title">Gastos recurrentes (&ge; 3 veces)</h3>
+            <div id="tabla-recurrentes" class="mini-list"></div>
+          </article>
+
+          <article class="card">
+            <h3 class="card-title">Top 10 gastos individuales</h3>
+            <div id="tabla-top-gastos" class="mini-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Vista 4: Gestión de etiquetas y plantillas rápidas -->
+      <section id="tab-ajustes" class="tab-panel hidden" aria-labelledby="titulo-ajustes">
+        <h2 id="titulo-ajustes" class="section-title">Etiquetas y plantillas</h2>
+
+        <!-- Gestión de etiquetas -->
+        <article class="card stack-sm">
+          <h3 class="card-title">Etiquetas del hogar</h3>
+          <form id="form-etiqueta" class="inline-add" novalidate>
+            <input
+              id="etiqueta-nombre"
+              type="text"
+              maxlength="40"
+              required
+              placeholder="Nombre de etiqueta (ej. colegio)"
+              class="input input-sm"
+            >
+            <input
+              id="etiqueta-color"
+              type="color"
+              value="#0f766e"
+              aria-label="Color de etiqueta"
+              class="input-color"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">Crear</button>
+          </form>
+          <p id="etiqueta-error" class="alert-error hidden" role="alert"></p>
+          <div id="lista-etiquetas-gestion" class="stack-xs"></div>
+        </article>
+
+        <!-- Gestión de plantillas rápidas -->
+        <article class="card stack-sm">
+          <div class="card-header-inline">
+            <h3 class="card-title">Plantillas rápidas compartidas</h3>
+            <button id="btn-cancelar-plantilla" type="button" class="btn btn-ghost btn-sm hidden">
+              Cancelar
+            </button>
+          </div>
+          <form id="form-plantilla" class="stack-sm" novalidate>
+            <input id="plantilla-edit-id" type="hidden" value="">
+            <div class="grid-2">
+              <div class="field">
+                <label for="plantilla-nombre" class="field-label">Nombre</label>
+                <input
+                  id="plantilla-nombre"
+                  type="text"
+                  maxlength="80"
+                  required
+                  placeholder="Ej. Café oficina"
+                  class="input input-sm"
+                >
+              </div>
+              <div class="field">
+                <label for="plantilla-monto" class="field-label">Monto sugerido COP (opcional)</label>
+                <input
+                  id="plantilla-monto"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="8000"
+                  class="input input-sm"
+                >
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label for="plantilla-categoria" class="field-label">Categoría</label>
+                <select id="plantilla-categoria" class="input input-sm"></select>
+              </div>
+              <div class="field">
+                <label for="plantilla-beneficiario" class="field-label">Beneficiario</label>
+                <select id="plantilla-beneficiario" class="input input-sm"></select>
+              </div>
+              <div class="field">
+                <label for="plantilla-metodo" class="field-label">Método de pago</label>
+                <select id="plantilla-metodo" class="input input-sm"></select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="plantilla-etiquetas" class="field-label">Etiquetas (separadas por coma)</label>
+              <input
+                id="plantilla-etiquetas"
+                type="text"
+                placeholder="oficina, cafe"
+                class="input input-sm"
+              >
+            </div>
+
+            <label class="toggle-row toggle-row-compact" for="plantilla-hormiga">
+              <span class="toggle-title">Gasto hormiga sugerido</span>
+              <input id="plantilla-hormiga" type="checkbox" class="toggle-checkbox">
+            </label>
+
+            <p id="plantilla-error" class="alert-error hidden" role="alert"></p>
+
+            <button id="btn-guardar-plantilla" type="submit" class="btn btn-primary btn-sm">
+              Guardar plantilla
+            </button>
+          </form>
+
+          <div id="lista-plantillas-gestion" class="stack-xs"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Barra inferior de navegación móvil -->
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-item nav-item-active" data-tab="registrar">
+        <span class="nav-icon" aria-hidden="true">+</span>
+        <span>Registrar</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="movimientos">
+        <span class="nav-icon" aria-hidden="true">&#9776;</span>
+        <span>Movimientos</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="resumen">
+        <span class="nav-icon" aria-hidden="true">&#9636;</span>
+        <span>Resumen</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="ajustes">
+        <span class="nav-icon" aria-hidden="true">&#9881;</span>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal de confirmación para eliminaciones -->
+  <div id="modal-confirmar" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <div class="modal-card">
+      <h3 id="modal-titulo" class="modal-title">Confirmar eliminación</h3>
+      <p id="modal-mensaje" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="btn-modal-cancelar" type="button" class="btn btn-ghost btn-sm">Cancelar</button>
+        <button id="btn-modal-confirmar" type="button" class="btn btn-danger btn-sm">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>

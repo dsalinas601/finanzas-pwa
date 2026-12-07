@@ -30,6 +30,7 @@ from finanzas_pwa.presentation.rutas_nucleo import (
     crear_router_auth,
     crear_router_health,
 )
+from finanzas_pwa.presentation.rutas_pwa import crear_router_pwa
 from finanzas_pwa.presentation.rutas_recursos import (
     crear_router_catalogos,
     crear_router_etiquetas,
@@ -127,4 +128,5 @@ def crear_app(
                 emitir_evento=servicios.emitir_evento,
             ),
         )
+    app.include_router(crear_router_pwa())
     return app

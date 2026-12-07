@@ -63,6 +63,12 @@ from finanzas_pwa.presentation.rutas_nucleo import (
     crear_router_auth,
     crear_router_health,
 )
+from finanzas_pwa.presentation.rutas_pwa import (
+    DIRECTORIO_STATIC,
+    MEDIA_TYPES_STATIC,
+    construir_respuesta_recurso_pwa,
+    crear_router_pwa,
+)
 from finanzas_pwa.presentation.rutas_recursos import (
     crear_router_catalogos,
     crear_router_etiquetas,
@@ -89,6 +95,7 @@ __all__: tuple[str, ...] = (
     "ConfiguracionSesionHttp",
     "DEFAULT_API_TITLE",
     "DEFAULT_API_VERSION",
+    "DIRECTORIO_STATIC",
     "DefaultsFormularioResponse",
     "DesgloseItemResponse",
     "ESPECIFICACIONES_FIELD_ANALITICA",
@@ -112,6 +119,7 @@ __all__: tuple[str, ...] = (
     "LoginRequest",
     "LogoutResponse",
     "MAX_BODY_SIZE_BYTES",
+    "MEDIA_TYPES_STATIC",
     "NOMBRE_COOKIE_SESION",
     "PlantillaRequest",
     "PlantillaResponse",
@@ -130,6 +138,7 @@ __all__: tuple[str, ...] = (
     "construir_parametros_response",
     "construir_parametros_router",
     "construir_respuesta_error",
+    "construir_respuesta_recurso_pwa",
     "crear_app",
     "crear_router_analitica",
     "crear_router_auth",
@@ -139,6 +148,7 @@ __all__: tuple[str, ...] = (
     "crear_router_gastos",
     "crear_router_health",
     "crear_router_plantillas",
+    "crear_router_pwa",
     "eliminar_cookie_sesion",
     "es_ruta_api_protegida",
     "establecer_cookie_sesion",
