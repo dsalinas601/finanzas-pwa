@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from finanzas_pwa.domain import (
     Beneficiario,
@@ -184,6 +184,7 @@ class LoginRateLimiterPort(Protocol):
         ...
 
 
+@runtime_checkable
 class ReportExporterPort(Protocol):
     """Puerto para generación en memoria de archivos descargables (.csv y .md)."""
 

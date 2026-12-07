@@ -12,6 +12,14 @@ from finanzas_pwa.infrastructure.argon2_password_hasher import (
     Argon2PasswordHasher,
     construir_parametros_argon2,
 )
+from finanzas_pwa.infrastructure.csv_report_exporter import (
+    CSV_DELIMITER,
+    CSV_EXTENSION,
+    CSV_HEADERS,
+    CSV_MEDIA_TYPE,
+    UTF8_BOM,
+    CsvReportExporter,
+)
 from finanzas_pwa.infrastructure.in_memory_rate_limiter import (
     MAX_INTENTOS_FALLIDOS,
     VENTANA_BLOQUEO_SEGUNDOS,
@@ -22,6 +30,15 @@ from finanzas_pwa.infrastructure.json_logger import (
     MARCADOR_REDACTADO,
     NIVELES_LOG,
     JsonEventLogger,
+)
+from finanzas_pwa.infrastructure.markdown_report_exporter import (
+    MARKDOWN_EXTENSION,
+    MARKDOWN_MEDIA_TYPE,
+    MONEDA_REPORTE,
+    TIPO_REPORTE_MARKDOWN,
+    VERSION_FORMATO_MARKDOWN,
+    ZONA_HORARIA_REPORTE,
+    MarkdownReportExporter,
 )
 from finanzas_pwa.infrastructure.signed_cookie_session import (
     DEFAULT_SESSION_DAYS,
@@ -49,6 +66,11 @@ from finanzas_pwa.infrastructure.sqlite_usuario_repository import SqliteUsuarioR
 __all__: tuple[str, ...] = (
     "Argon2HasherParams",
     "Argon2PasswordHasher",
+    "CSV_DELIMITER",
+    "CSV_EXTENSION",
+    "CSV_HEADERS",
+    "CSV_MEDIA_TYPE",
+    "CsvReportExporter",
     "DEFAULT_ARGON2_ENCODING",
     "DEFAULT_ARGON2_HASH_LEN",
     "DEFAULT_ARGON2_MEMORY_COST",
@@ -63,8 +85,12 @@ __all__: tuple[str, ...] = (
     "InMemoryLoginRateLimiter",
     "JsonEventLogger",
     "MARCADOR_REDACTADO",
+    "MARKDOWN_EXTENSION",
+    "MARKDOWN_MEDIA_TYPE",
     "MAX_INTENTOS_FALLIDOS",
     "MIN_SECRET_KEY_LENGTH",
+    "MONEDA_REPORTE",
+    "MarkdownReportExporter",
     "NIVELES_LOG",
     "SEGUNDOS_POR_DIA",
     "SerializerParams",
@@ -74,7 +100,11 @@ __all__: tuple[str, ...] = (
     "SqliteGastoRepository",
     "SqlitePlantillaRepository",
     "SqliteUsuarioRepository",
+    "TIPO_REPORTE_MARKDOWN",
+    "UTF8_BOM",
     "VENTANA_BLOQUEO_SEGUNDOS",
+    "VERSION_FORMATO_MARKDOWN",
+    "ZONA_HORARIA_REPORTE",
     "abrir_conexion",
     "aplicar_migraciones",
     "cargar_etiquetas_semilla",
