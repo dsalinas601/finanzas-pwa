@@ -1,0 +1,29 @@
+services:
+  finanzas-pwa:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: finanzas-pwa
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: "${SECRET_KEY:?Define SECRET_KEY en tu archivo .env o entorno (minimo 32 caracteres)}"
+      DATABASE_PATH: "/app/data/finanzas.db"
+      COOKIE_SECURE: "false"
+      SESSION_DAYS: "30"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

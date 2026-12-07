@@ -1,0 +1,43 @@
+# Control de versiones y entorno virtual
+.git
+.gitignore
+.venv
+
+# Cachés y artefactos de compilación / pruebas
+__pycache__
+*.py[cod]
+*.egg-info
+dist/
+build/
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+.coverage.*
+htmlcov
+
+# Datos locales y secretos
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# Pruebas, documentación y artefactos del arnés
+tests/
+docs/
+progress/
+.harness/
+init.ps1
+feature_list.json
+ARCHITECTURE_BRIEF.md
+CHECKPOINTS.md
+PROJECT.md
+
+# Archivos Docker y sistema operativo
+Dockerfile
+docker-compose.yml
+.dockerignore
+.DS_Store
+Thumbs.db
