@@ -44,6 +44,7 @@ def extraer_consulta_analitica(
     pagado_por: Pagador | None = None,
     metodo_pago: MetodoPago | None = None,
     es_hormiga: bool | None = None,
+    es_fijo: bool | None = None,
 ) -> ConsultaAnalitica:
     """Dependencia FastAPI compartida que construye ConsultaAnalitica desde query params."""
     return ConsultaAnalitica(
@@ -57,6 +58,7 @@ def extraer_consulta_analitica(
         pagado_por=pagado_por,
         metodo_pago=metodo_pago,
         es_hormiga=es_hormiga,
+        es_fijo=es_fijo,
     )
 
 

@@ -76,6 +76,7 @@ def _fila_a_plantilla(fila: sqlite3.Row, etiquetas: tuple[str, ...]) -> Plantill
         metodo_pago=MetodoPago(str(fila["metodo_pago"])),
         etiquetas=etiquetas,
         es_hormiga=bool(fila["es_hormiga"]),
+        es_fijo=bool(fila["es_fijo"]),
     )
 
 
@@ -94,9 +95,9 @@ class SqlitePlantillaRepository:
                     """
                     INSERT INTO plantillas_rapidas (
                         nombre, monto_sugerido_cop, categoria,
-                        beneficiario, metodo_pago, es_hormiga
+                        beneficiario, metodo_pago, es_hormiga, es_fijo
                     )
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         plantilla.nombre,
@@ -105,6 +106,7 @@ class SqlitePlantillaRepository:
                         plantilla.beneficiario.value,
                         plantilla.metodo_pago.value,
                         1 if plantilla.es_hormiga else 0,
+                        1 if plantilla.es_fijo else 0,
                     ),
                 )
                 plantilla_id = cursor.lastrowid
@@ -123,6 +125,7 @@ class SqlitePlantillaRepository:
                 metodo_pago=plantilla.metodo_pago,
                 etiquetas=etiquetas_persistidas,
                 es_hormiga=plantilla.es_hormiga,
+                es_fijo=plantilla.es_fijo,
             )
         finally:
             conexion.close()
@@ -134,7 +137,7 @@ class SqlitePlantillaRepository:
             fila = conexion.execute(
                 """
                 SELECT id, nombre, monto_sugerido_cop, categoria,
-                       beneficiario, metodo_pago, es_hormiga
+                       beneficiario, metodo_pago, es_hormiga, es_fijo
                 FROM plantillas_rapidas
                 WHERE id = ?
                 """,
@@ -156,7 +159,7 @@ class SqlitePlantillaRepository:
             filas = conexion.execute(
                 """
                 SELECT id, nombre, monto_sugerido_cop, categoria,
-                       beneficiario, metodo_pago, es_hormiga
+                       beneficiario, metodo_pago, es_hormiga, es_fijo
                 FROM plantillas_rapidas
                 ORDER BY nombre ASC, id ASC
                 """
@@ -183,7 +186,7 @@ class SqlitePlantillaRepository:
                     """
                     UPDATE plantillas_rapidas
                     SET nombre = ?, monto_sugerido_cop = ?, categoria = ?,
-                        beneficiario = ?, metodo_pago = ?, es_hormiga = ?
+                        beneficiario = ?, metodo_pago = ?, es_hormiga = ?, es_fijo = ?
                     WHERE id = ?
                     """,
                     (
@@ -193,6 +196,7 @@ class SqlitePlantillaRepository:
                         plantilla.beneficiario.value,
                         plantilla.metodo_pago.value,
                         1 if plantilla.es_hormiga else 0,
+                        1 if plantilla.es_fijo else 0,
                         plantilla.id,
                     ),
                 )
@@ -219,6 +223,7 @@ class SqlitePlantillaRepository:
                 metodo_pago=plantilla.metodo_pago,
                 etiquetas=etiquetas_persistidas,
                 es_hormiga=plantilla.es_hormiga,
+                es_fijo=plantilla.es_fijo,
             )
         finally:
             conexion.close()

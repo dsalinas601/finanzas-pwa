@@ -127,22 +127,30 @@ def test_consultar_analitica_filtros_rapidos_supuesto_8_2_america_bogota_5() -> 
     res_actual = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
     assert res_actual.periodo_desde == date(2026, 12, 1)
     assert res_actual.periodo_hasta == date(2026, 12, 31)
+    assert res_actual.dias_periodo == 31
+    assert res_actual.dias_transcurridos == 7
     assert res_actual.total_cop == 215_000
     assert res_actual.conteo == 2
+    assert res_actual.gasto_diario_promedio_cop == round(215_000 / 7, 2)
     assert res_actual.total_hormiga_cop == 15_000
 
     res_anterior = analitica.ejecutar(ConsultaAnalitica(rango_rapido="mes_anterior"))
     assert res_anterior.periodo_desde == date(2026, 11, 1)
     assert res_anterior.periodo_hasta == date(2026, 11, 30)
+    assert res_anterior.dias_periodo == 30
+    assert res_anterior.dias_transcurridos == 30
     assert res_anterior.total_cop == 130_000
     assert res_anterior.conteo == 2
+    assert res_anterior.gasto_diario_promedio_cop == round(130_000 / 30, 2)
 
     res_30_dias = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.ULTIMOS_30_DIAS))
     assert res_30_dias.periodo_desde == date(2026, 11, 8)
     assert res_30_dias.periodo_hasta == date(2026, 12, 7)
     assert res_30_dias.dias_periodo == 30
+    assert res_30_dias.dias_transcurridos == 30
     assert res_30_dias.total_cop == 225_000
     assert res_30_dias.conteo == 3
+    assert res_30_dias.gasto_diario_promedio_cop == round(225_000 / 30, 2)
 
     # Sin parámetros usa mes_actual por defecto; verifica cambio de día UTC vs Bogotá:
     # 2027-01-01 03:00 UTC sigue siendo 2026-12-31 22:00 en America/Bogota.
@@ -265,3 +273,184 @@ def test_exportar_reporte_delega_en_dominio_y_report_exporter_port_en_memoria_5(
     with pytest.raises(ValidacionDominioError) as exc_desconocido:
         exportar.ejecutar("xlsx")
     assert exc_desconocido.value.campo == "formato"
+
+
+def test_consultar_analitica_periodo_anterior_equivalente_y_filtros_17() -> None:
+    """ConsultarAnalitica consulta el periodo anterior equivalente con los mismos filtros (#17)."""
+    analitica, _, _, _, reloj = _crear_escenario()
+
+    # mes_actual (2026-12-01..2026-12-31) en 2026-12-07 -> anterior es 2026-11-01..2026-11-30
+    res_dic = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+    assert res_dic.proyeccion_cierre_cop == round((215_000 / 7) * 31)
+    assert res_dic.total_periodo_anterior_cop == 130_000
+    assert res_dic.total_anterior_misma_fecha_cop == 120_000
+    assert res_dic.variacion_vs_anterior_pct == round(((215_000 - 120_000) / 120_000) * 100, 2)
+
+    # Filtro de dimensión aplicado al periodo anterior (ALIMENTACION: 15k dic vs 10k nov)
+    res_alim = analitica.ejecutar(
+        ConsultaAnalitica(
+            rango_rapido=RangoRapido.MES_ACTUAL,
+            categoria=Categoria.ALIMENTACION,
+        )
+    )
+    assert res_alim.total_cop == 15_000
+    assert res_alim.total_periodo_anterior_cop == 10_000
+    assert res_alim.total_anterior_misma_fecha_cop == 0
+    assert res_alim.variacion_vs_anterior_pct is None
+
+    # mes_anterior (2026-11-01..2026-11-30) -> periodo cerrado: proyeccion_cierre_cop es None
+    res_nov = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ANTERIOR))
+    assert res_nov.proyeccion_cierre_cop is None
+    assert res_nov.total_periodo_anterior_cop == 0
+    assert res_nov.total_anterior_misma_fecha_cop == 0
+    assert res_nov.variacion_vs_anterior_pct is None
+
+    # ultimos_30_dias (2026-11-08..2026-12-07) -> ventana previa 2026-10-09..2026-11-07
+    # Incluye el gasto de 2026-11-05 (120_000)
+    res_30d = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.ULTIMOS_30_DIAS))
+    assert res_30d.proyeccion_cierre_cop is None
+    assert res_30d.total_periodo_anterior_cop == 120_000
+    assert res_30d.total_anterior_misma_fecha_cop == 120_000
+    assert res_30d.variacion_vs_anterior_pct == round(((225_000 - 120_000) / 120_000) * 100, 2)
+
+    # Cruce de año en enero: mes_actual=2027-01-01..2027-01-31 -> anterior es 2026-12-01..2026-12-31
+    reloj.fijar(datetime(2027, 1, 5, 15, 0, tzinfo=UTC))
+    res_ene = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+    assert res_ene.total_cop == 0
+    assert res_ene.proyeccion_cierre_cop == 0
+    assert res_ene.total_periodo_anterior_cop == 215_000
+    assert res_ene.total_anterior_misma_fecha_cop == 15_000
+    assert res_ene.variacion_vs_anterior_pct == -100.0
+
+
+def test_consultar_analitica_serie_6_meses_y_diaria_acumulada_18() -> None:
+    """ConsultarAnalitica consulta ventana de 6 meses con filtros y arma ritmo diario (#18)."""
+    analitica, _, _, _, _ = _crear_escenario()
+
+    # mes_actual=2026-12 en día 7 -> 6 meses: 2026-07..2026-12 filtrados por ALIMENTACION
+    res = analitica.ejecutar(
+        ConsultaAnalitica(
+            rango_rapido=RangoRapido.MES_ACTUAL,
+            categoria=Categoria.ALIMENTACION,
+        )
+    )
+    assert [item.mes for item in res.serie_ultimos_6_meses] == [
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+    ]
+    # Solo deben contar gastos de ALIMENTACION: 10k en nov, 15k en dic (excluye HOGAR 120k y 200k)
+    assert res.serie_ultimos_6_meses[4].total_cop == 10_000
+    assert res.serie_ultimos_6_meses[5].total_cop == 15_000
+
+    assert len(res.serie_diaria_acumulada) == 31
+    assert res.serie_diaria_acumulada[2].acumulado_actual_cop == 15_000  # Dic 3
+    assert res.serie_diaria_acumulada[6].acumulado_actual_cop == 15_000  # Dic 7 (hoy)
+    assert res.serie_diaria_acumulada[7].acumulado_actual_cop is None  # Dic 8 (futuro)
+    assert res.serie_diaria_acumulada[19].acumulado_anterior_cop == 10_000  # Nov 20
+
+
+def test_consultar_analitica_tendencia_categorias_y_recurrentes_90d_19() -> None:
+    """ConsultarAnalitica calcula tendencia_categorias (vs 3m) y gastos_recurrentes_90d (#19)."""
+    etiqueta_repo = InMemoryEtiquetaRepository()
+    gasto_repo = InMemoryGastoRepository(etiqueta_repo)
+    reloj = RelojControlado(datetime(2026, 12, 7, 15, 0, tzinfo=UTC))
+    registrar = RegistrarGasto(gasto_repo, etiqueta_repo, reloj_utc=reloj)
+
+    for fecha_gasto, desc, monto in (
+        (date(2026, 10, 5), "Café oficina", 10_000),
+        (date(2026, 10, 10), "cafe oficina", 10_000),
+        (date(2026, 11, 15), "Mercado", 100_000),
+        (date(2026, 12, 5), "Café oficina", 10_000),
+    ):
+        registrar.crear(
+            DatosGasto(
+                fecha=fecha_gasto,
+                descripcion=desc,
+                monto_cop=monto,
+                categoria=Categoria.ALIMENTACION,
+                beneficiario=Beneficiario.DANIEL,
+                pagado_por=Pagador.COMPARTIDO,
+                metodo_pago=MetodoPago.EFECTIVO,
+            ),
+            usuario_id=1,
+        )
+
+    analitica = ConsultarAnalitica(gasto_repo, reloj_utc=reloj)
+    res = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+
+    assert len(res.tendencia_categorias) == 1
+    assert res.tendencia_categorias[0].categoria == "Alimentación"
+    assert res.tendencia_categorias[0].total_actual_cop == 10_000
+    assert res.tendencia_categorias[0].promedio_3m_cop == 40_000.0
+    assert res.tendencia_categorias[0].variacion_pct == -75.0
+    assert len(res.gastos_recurrentes_90d) == 1
+    assert res.gastos_recurrentes_90d[0].descripcion_normalizada == "cafe oficina"
+    assert res.gastos_recurrentes_90d[0].frecuencia == 3
+
+
+def test_consultar_analitica_y_exportar_es_fijo_20() -> None:
+    """ConsultarAnalitica y ExportarReporte soportan filtro y métricas es_fijo (#20)."""
+    etiqueta_repo = InMemoryEtiquetaRepository()
+    gasto_repo = InMemoryGastoRepository(etiqueta_repo)
+    reloj = RelojControlado(datetime(2026, 12, 7, 15, 0, tzinfo=UTC))
+    registrar = RegistrarGasto(gasto_repo, etiqueta_repo, reloj_utc=reloj)
+
+    registrar.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 2),
+            descripcion="Colegio Liam",
+            monto_cop=750_000,
+            categoria=Categoria.EDUCACION,
+            beneficiario=Beneficiario.LIAM,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+        ),
+        usuario_id=1,
+    )
+    registrar.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 5),
+            descripcion="Mercado",
+            monto_cop=250_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            es_fijo=False,
+        ),
+        usuario_id=2,
+    )
+
+    analitica = ConsultarAnalitica(gasto_repo, reloj_utc=reloj)
+    res_todos = analitica.ejecutar(ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+    assert res_todos.total_cop == 1_000_000
+    assert res_todos.total_fijo_cop == 750_000
+    assert res_todos.conteo_fijo == 1
+    assert res_todos.porcentaje_fijo == 75.0
+    assert res_todos.total_variable_cop == 250_000
+
+    res_fijos = analitica.ejecutar(
+        ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL, es_fijo=True)
+    )
+    assert res_fijos.total_cop == 750_000
+    assert res_fijos.conteo == 1
+    assert res_fijos.total_fijo_cop == 750_000
+    assert res_fijos.total_variable_cop == 0
+
+    csv_fake = FakeReportExporter(
+        media_type="text/csv; charset=utf-8", extension="csv", prefijo="CSV"
+    )
+    exportar = ExportarReporte(gasto_repo, {"csv": csv_fake}, reloj_utc=reloj)
+    rep = exportar.ejecutar("csv", ConsultaAnalitica(es_fijo=False))
+    assert rep.total_registros == 1
+    assert csv_fake.llamadas[0].filtros is not None
+    assert csv_fake.llamadas[0].filtros.es_fijo is False
+
+    with pytest.raises(ValidacionDominioError) as exc_fijo:
+        analitica.ejecutar(ConsultaAnalitica(es_fijo="true"))  # type: ignore[arg-type]
+    assert exc_fijo.value.campo == "es_fijo"

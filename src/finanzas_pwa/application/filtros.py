@@ -49,6 +49,7 @@ class ConsultaAnalitica:
     pagado_por: Pagador | None = None
     metodo_pago: MetodoPago | None = None
     es_hormiga: bool | None = None
+    es_fijo: bool | None = None
 
 
 def obtener_ahora_utc(reloj_utc: RelojUtc | None) -> datetime:
@@ -104,6 +105,32 @@ def _rango_mes_calendario(anio: int, mes: int) -> tuple[date, date]:
     """Construye el rango inclusivo (primer día, último día) de un mes calendario."""
     ultimo_dia = calendar.monthrange(anio, mes)[1]
     return date(anio, mes, 1), date(anio, mes, ultimo_dia)
+
+
+def calcular_periodo_anterior_equivalente(desde: date, hasta: date) -> tuple[date, date]:
+    """Calcula el periodo anterior equivalente (mes anterior o ventana previa contigua)."""
+    es_mes_completo = (
+        desde.year == hasta.year
+        and desde.month == hasta.month
+        and desde.day == 1
+        and hasta.day == calendar.monthrange(desde.year, desde.month)[1]
+    )
+    if es_mes_completo:
+        if desde.month == 1:
+            return _rango_mes_calendario(desde.year - 1, 12)
+        return _rango_mes_calendario(desde.year, desde.month - 1)
+    dias_periodo = (hasta - desde).days + 1
+    return desde - timedelta(days=dias_periodo), desde - timedelta(days=1)
+
+
+def calcular_ventana_ultimos_6_meses(hasta: date) -> tuple[date, date]:
+    """Calcula (primer_dia_hace_5_meses, ultimo_dia_mes_hasta) cubriendo 6 meses calendario."""
+    indice_fin = hasta.year * 12 + (hasta.month - 1)
+    indice_inicio = indice_fin - 5
+    anio_inicio, mes_inicio_cero = divmod(indice_inicio, 12)
+    primer_dia, _ = _rango_mes_calendario(anio_inicio, mes_inicio_cero + 1)
+    _, ultimo_dia = _rango_mes_calendario(hasta.year, hasta.month)
+    return primer_dia, ultimo_dia
 
 
 def resolver_rango_fechas(
@@ -203,6 +230,11 @@ def resolver_filtro_consulta(
         if consulta.es_hormiga is not None
         else None
     )
+    es_fijo = (
+        validar_booleano(consulta.es_fijo, campo="es_fijo")
+        if consulta.es_fijo is not None
+        else None
+    )
     filtro = FiltroGastos(
         desde=periodo_desde,
         hasta=periodo_hasta,
@@ -212,6 +244,7 @@ def resolver_filtro_consulta(
         pagado_por=pagado_por,
         metodo_pago=metodo_pago,
         es_hormiga=es_hormiga,
+        es_fijo=es_fijo,
     )
     return filtro, periodo_desde, periodo_hasta
 

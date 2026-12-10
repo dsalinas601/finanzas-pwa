@@ -76,9 +76,21 @@
             <span id="usuario-activo-label" class="topbar-user"></span>
           </div>
         </div>
-        <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">
-          Cerrar sesión
-        </button>
+        <div class="topbar-actions">
+          <button
+            id="btn-ajustes-topbar"
+            type="button"
+            class="btn btn-ghost btn-sm nav-item-topbar"
+            data-tab="ajustes"
+            aria-label="Ajustes"
+          >
+            <span aria-hidden="true">&#9881;</span>
+            <span>Ajustes</span>
+          </button>
+          <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">
+            Cerrar sesión
+          </button>
+        </div>
       </div>
     </header>
 
@@ -191,6 +203,14 @@
             <input id="gasto-es-hormiga" name="es_hormiga" type="checkbox" class="toggle-checkbox">
           </label>
 
+          <label class="toggle-row" for="gasto-es-fijo">
+            <div>
+              <span class="toggle-title">Marcar como gasto fijo</span>
+              <span class="toggle-help">Compromiso fijo mensual (arriendo, servicios, colegio).</span>
+            </div>
+            <input id="gasto-es-fijo" name="es_fijo" type="checkbox" class="toggle-checkbox">
+          </label>
+
           <div class="field">
             <label for="gasto-notas" class="field-label">Notas (opcional)</label>
             <textarea
@@ -219,7 +239,17 @@
         </div>
 
         <form id="form-filtros-movimientos" class="card stack-sm">
-          <div class="grid-2">
+          <div class="field">
+            <span class="field-label">Periodo rápido</span>
+            <div id="mov-chips-rango-rapido" class="chips-wrap" role="radiogroup" aria-label="Periodo de movimientos">
+              <button type="button" class="chip chip-active" data-rango="mes_actual">Mes actual</button>
+              <button type="button" class="chip" data-rango="mes_anterior">Mes anterior</button>
+              <button type="button" class="chip" data-rango="ultimos_30_dias">Últimos 30 días</button>
+              <button type="button" class="chip" data-rango="manual">Rango manual</button>
+            </div>
+          </div>
+
+          <div id="mov-grupo-rango-manual" class="grid-2 hidden">
             <div class="field">
               <label for="mov-desde" class="field-label">Desde</label>
               <input id="mov-desde" type="date" class="input input-sm">
@@ -228,6 +258,16 @@
               <label for="mov-hasta" class="field-label">Hasta</label>
               <input id="mov-hasta" type="date" class="input input-sm">
             </div>
+          </div>
+
+          <div class="field">
+            <label for="mov-buscar" class="field-label">Buscar en descripción o notas</label>
+            <input
+              id="mov-buscar"
+              type="search"
+              placeholder="Ej. café, mercado, farmacia..."
+              class="input input-sm"
+            >
           </div>
 
           <div class="grid-2">
@@ -241,7 +281,7 @@
             </div>
           </div>
 
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="field">
               <label for="mov-beneficiario" class="field-label">Beneficiario</label>
               <select id="mov-beneficiario" class="input input-sm"></select>
@@ -249,6 +289,13 @@
             <div class="field">
               <label for="mov-pagador" class="field-label">Pagador</label>
               <select id="mov-pagador" class="input input-sm"></select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="mov-metodo" class="field-label">Método de pago</label>
+              <select id="mov-metodo" class="input input-sm"></select>
             </div>
             <div class="field">
               <label for="mov-hormiga" class="field-label">Hormiga</label>
@@ -260,19 +307,30 @@
             </div>
           </div>
 
+          <div class="field">
+            <label for="mov-fijo" class="field-label">Tipo de gasto</label>
+            <select id="mov-fijo" class="input input-sm">
+              <option value="">Todos (fijos y variables)</option>
+              <option value="true">Solo fijos</option>
+              <option value="false">Solo variables</option>
+            </select>
+          </div>
+
           <div class="actions-row">
             <button type="submit" class="btn btn-primary btn-sm">Aplicar filtros</button>
             <button id="btn-limpiar-movimientos" type="button" class="btn btn-ghost btn-sm">Limpiar</button>
           </div>
         </form>
 
+        <div id="mov-filtros-activos" class="active-filters-bar hidden" aria-label="Filtros activos"></div>
+
         <div id="lista-movimientos" class="stack-sm" aria-live="polite"></div>
       </section>
 
-      <!-- Vista 3: Dashboard analítico y descargas -->
+      <!-- Vista 3: Dashboard operativo del mes y descargas -->
       <section id="tab-resumen" class="tab-panel hidden" aria-labelledby="titulo-resumen">
         <div class="section-header">
-          <h2 id="titulo-resumen" class="section-title">Resumen y análisis</h2>
+          <h2 id="titulo-resumen" class="section-title">Resumen del mes</h2>
           <div class="actions-row">
             <button id="btn-exportar-csv" type="button" class="btn btn-secondary btn-sm">
               Descargar CSV
@@ -283,7 +341,7 @@
           </div>
         </div>
 
-        <!-- Filtros rápidos (@supuesto §8.2) y combinables -->
+        <!-- Filtros rápidos (@supuesto §8.2), método de pago y avanzados plegables -->
         <div class="card stack-sm">
           <div class="field">
             <span class="field-label">Periodo rápido</span>
@@ -306,35 +364,56 @@
             </div>
           </div>
 
-          <div class="grid-2">
-            <div class="field">
-              <label for="ana-categoria" class="field-label">Categoría</label>
-              <select id="ana-categoria" class="input input-sm"></select>
-            </div>
-            <div class="field">
-              <label for="ana-etiqueta" class="field-label">Etiqueta</label>
-              <select id="ana-etiqueta" class="input input-sm"></select>
-            </div>
+          <div class="field">
+            <label for="ana-metodo" class="field-label">Método de pago</label>
+            <select id="ana-metodo" class="input input-sm"></select>
           </div>
 
-          <div class="grid-3">
-            <div class="field">
-              <label for="ana-beneficiario" class="field-label">Beneficiario</label>
-              <select id="ana-beneficiario" class="input input-sm"></select>
+          <details id="ana-filtros-avanzados" class="filters-details">
+            <summary class="filters-summary">Más filtros &#9662;</summary>
+            <div class="stack-sm filters-details-body">
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ana-categoria" class="field-label">Categoría</label>
+                  <select id="ana-categoria" class="input input-sm"></select>
+                </div>
+                <div class="field">
+                  <label for="ana-etiqueta" class="field-label">Etiqueta</label>
+                  <select id="ana-etiqueta" class="input input-sm"></select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ana-beneficiario" class="field-label">Beneficiario</label>
+                  <select id="ana-beneficiario" class="input input-sm"></select>
+                </div>
+                <div class="field">
+                  <label for="ana-pagador" class="field-label">Pagador</label>
+                  <select id="ana-pagador" class="input input-sm"></select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="ana-hormiga" class="field-label">Hormiga</label>
+                  <select id="ana-hormiga" class="input input-sm">
+                    <option value="">Todos</option>
+                    <option value="true">Solo hormiga</option>
+                    <option value="false">No hormiga</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ana-fijo" class="field-label">Tipo de gasto</label>
+                  <select id="ana-fijo" class="input input-sm">
+                    <option value="">Todos (fijos y variables)</option>
+                    <option value="true">Solo fijos</option>
+                    <option value="false">Solo variables</option>
+                  </select>
+                </div>
+              </div>
             </div>
-            <div class="field">
-              <label for="ana-pagador" class="field-label">Pagador</label>
-              <select id="ana-pagador" class="input input-sm"></select>
-            </div>
-            <div class="field">
-              <label for="ana-hormiga" class="field-label">Hormiga</label>
-              <select id="ana-hormiga" class="input input-sm">
-                <option value="">Todos</option>
-                <option value="true">Solo hormiga</option>
-                <option value="false">No hormiga</option>
-              </select>
-            </div>
-          </div>
+          </details>
 
           <div class="actions-row">
             <button id="btn-aplicar-analitica" type="button" class="btn btn-primary btn-sm">
@@ -352,14 +431,30 @@
             <span id="kpi-conteo" class="kpi-meta">0 gastos</span>
           </article>
           <article class="kpi-card">
-            <span class="kpi-label">Ticket promedio</span>
-            <strong id="kpi-ticket" class="kpi-value">$ 0</strong>
-            <span id="kpi-diario" class="kpi-meta">$ 0 / día</span>
+            <span id="kpi-proyeccion-label" class="kpi-label">Proyección de cierre</span>
+            <strong id="kpi-proyeccion" class="kpi-value">$ 0</strong>
+            <span id="kpi-proyeccion-detalle" class="kpi-meta">$ 0 / día</span>
+            <span id="kpi-variacion" class="kpi-meta">Sin datos en periodo anterior</span>
           </article>
           <article class="kpi-card kpi-card-amber">
             <span class="kpi-label">Gastos hormiga</span>
             <strong id="kpi-hormiga" class="kpi-value">$ 0</strong>
             <span id="kpi-hormiga-pct" class="kpi-meta">0% (0 gastos)</span>
+          </article>
+          <button
+            type="button"
+            id="kpi-card-credito"
+            class="kpi-card kpi-card-interactive"
+            aria-label="Ver movimientos cargados a crédito"
+          >
+            <span class="kpi-label">Cargado a crédito</span>
+            <strong id="kpi-credito" class="kpi-value">$ 0</strong>
+            <span id="kpi-credito-pct" class="kpi-meta">0.0% (0 gastos)</span>
+          </button>
+          <article class="kpi-card">
+            <span class="kpi-label">Fijos vs Variables</span>
+            <strong id="kpi-fijo" class="kpi-value">$ 0</strong>
+            <span id="kpi-fijo-detalle" class="kpi-meta">0.0% fijos · Var: $ 0</span>
           </article>
         </div>
 
@@ -381,9 +476,9 @@
           </article>
 
           <article class="card chart-wide">
-            <h3 class="card-title">Comparativo mensual</h3>
+            <h3 class="card-title">Ritmo acumulado vs periodo anterior</h3>
             <div class="chart-box">
-              <canvas id="chart-mensual" aria-label="Gráfico mensual"></canvas>
+              <canvas id="chart-ritmo" aria-label="Gráfico de ritmo acumulado"></canvas>
             </div>
           </article>
         </div>
@@ -391,38 +486,85 @@
         <!-- Desgloses detallados -->
         <div class="grid-2">
           <article class="card">
+            <h3 class="card-title">Por categoría</h3>
+            <div id="tabla-categoria" class="mini-list"></div>
+          </article>
+
+          <article class="card">
+            <h3 class="card-title">Por método de pago</h3>
+            <div id="tabla-metodo" class="mini-list"></div>
+          </article>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
             <h3 class="card-title">Por beneficiario</h3>
             <div id="tabla-beneficiario" class="mini-list"></div>
           </article>
 
-          <article class="card">
+          <article id="card-pagador-mes" class="card">
             <h3 class="card-title">Por pagador</h3>
             <p class="card-note">Compartido = bolsillo familiar común (conciliación externa).</p>
             <div id="tabla-pagador" class="mini-list"></div>
           </article>
         </div>
 
-        <div class="grid-2">
-          <article class="card">
-            <h3 class="card-title">Por método de pago</h3>
-            <div id="tabla-metodo" class="mini-list"></div>
-          </article>
+        <article class="card">
+          <h3 class="card-title">Top gastos hormiga</h3>
+          <div id="tabla-top-hormiga" class="mini-list"></div>
+        </article>
 
-          <article class="card">
-            <h3 class="card-title">Top gastos hormiga</h3>
-            <div id="tabla-top-hormiga" class="mini-list"></div>
-          </article>
+        <article class="card">
+          <h3 class="card-title">Top 10 gastos individuales</h3>
+          <div id="tabla-top-gastos" class="mini-list"></div>
+        </article>
+      </section>
+
+      <!-- Vista 4: Tendencias históricas (6 meses, tendencia categorías, recurrentes 90d y pagador) -->
+      <section id="tab-tendencias" class="tab-panel hidden" aria-labelledby="titulo-tendencias">
+        <div class="section-header">
+          <h2 id="titulo-tendencias" class="section-title">Tendencias históricas</h2>
+          <span id="tendencias-periodo-texto" class="field-hint"></span>
         </div>
 
+        <article class="card">
+          <h3 class="card-title">Comparativo mensual (6 meses)</h3>
+          <div class="chart-box">
+            <canvas id="chart-mensual" aria-label="Gráfico mensual"></canvas>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3 class="card-title">Fijos vs Variables (6 meses)</h3>
+          <div class="chart-box">
+            <canvas id="chart-fijo-variable" aria-label="Gráfico fijos vs variables"></canvas>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3 class="card-title">Gasto por día de la semana</h3>
+          <p class="card-note">Acumulado de Lunes a Domingo en el periodo seleccionado.</p>
+          <div class="chart-box">
+            <canvas id="chart-dia-semana" aria-label="Gráfico por día de la semana"></canvas>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3 class="card-title">Tendencia por categoría</h3>
+          <p class="card-note">Comparativo del periodo seleccionado frente al promedio de los 3 meses previos.</p>
+          <div id="tabla-tendencia-categorias" class="mini-list"></div>
+        </article>
+
         <div class="grid-2">
           <article class="card">
-            <h3 class="card-title">Gastos recurrentes (&ge; 3 veces)</h3>
+            <h3 class="card-title">Gastos recurrentes (90 días, &ge; 3 veces)</h3>
             <div id="tabla-recurrentes" class="mini-list"></div>
           </article>
 
           <article class="card">
-            <h3 class="card-title">Top 10 gastos individuales</h3>
-            <div id="tabla-top-gastos" class="mini-list"></div>
+            <h3 class="card-title">Por pagador</h3>
+            <p class="card-note">Compartido = bolsillo familiar común (conciliación externa).</p>
+            <div id="tabla-tendencias-pagador" class="mini-list"></div>
           </article>
         </div>
       </section>
@@ -520,6 +662,11 @@
               <input id="plantilla-hormiga" type="checkbox" class="toggle-checkbox">
             </label>
 
+            <label class="toggle-row toggle-row-compact" for="plantilla-es-fijo">
+              <span class="toggle-title">Gasto fijo sugerido</span>
+              <input id="plantilla-es-fijo" type="checkbox" class="toggle-checkbox">
+            </label>
+
             <p id="plantilla-error" class="alert-error hidden" role="alert"></p>
 
             <button id="btn-guardar-plantilla" type="submit" class="btn btn-primary btn-sm">
@@ -544,11 +691,11 @@
       </button>
       <button type="button" class="nav-item" data-tab="resumen">
         <span class="nav-icon" aria-hidden="true">&#9636;</span>
-        <span>Resumen</span>
+        <span>Mes</span>
       </button>
-      <button type="button" class="nav-item" data-tab="ajustes">
-        <span class="nav-icon" aria-hidden="true">&#9881;</span>
-        <span>Ajustes</span>
+      <button type="button" class="nav-item" data-tab="tendencias">
+        <span class="nav-icon" aria-hidden="true">&#8599;</span>
+        <span>Tendencias</span>
       </button>
     </nav>
   </div>

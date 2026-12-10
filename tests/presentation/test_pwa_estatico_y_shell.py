@@ -293,3 +293,536 @@ def test_contract_rutas_pwa_router_y_response_contra_inspect_signature_11() -> N
                     f"Símbolo no esperado en rutas_pwa.py: {alias.name}"
                 )
     assert "prefix" in firma_router.parameters
+
+
+def test_pwa_filtro_metodo_pago_etiquetas_visibles_y_contexto_compartido_13(
+    tmp_path: Path,
+) -> None:
+    """Valida mov-metodo, ana-metodo, nombre_visible en etiquetas y filtroCompartido (#13)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        # 1. Selectores mov-metodo y ana-metodo en HTML y poblados desde metodos_pago
+        assert re.search(r'<select[^>]*id="mov-metodo"', html) is not None
+        assert re.search(r'<select[^>]*id="ana-metodo"', html) is not None
+        assert 'poblarSelect("mov-metodo", metodos_pago' in app_js
+        assert 'poblarSelect("ana-metodo", metodos_pago' in app_js
+
+        # 2. metodo_pago enviado en construirQueryMovimientos y construirQueryAnalitica
+        bloque_mov = re.search(
+            r"function construirQueryMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_mov is not None
+        assert '"metodo_pago"' in bloque_mov.group(0)
+        assert "mov-metodo" in bloque_mov.group(0)
+
+        bloque_ana = re.search(
+            r"function construirQueryAnalitica\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_ana is not None
+        assert '"metodo_pago"' in bloque_ana.group(0)
+        assert "ana-metodo" in bloque_ana.group(0)
+        assert "/api/exportar/csv" in app_js and "/api/exportar/markdown" in app_js
+        assert "construirQueryAnalitica()" in app_js
+
+        # 3. Resolución de nombre_visible desde estado.etiquetas (con fallback a slug)
+        assert "resolverNombreEtiqueta" in app_js
+        bloque_resolver = re.search(
+            r"function resolverNombreEtiqueta\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_resolver is not None
+        assert "estado.etiquetas" in bloque_resolver.group(0)
+        assert "nombre_visible" in bloque_resolver.group(0)
+
+        bloque_lista_mov = re.search(
+            r"function renderListaMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_lista_mov is not None
+        assert "resolverNombreEtiqueta(slug)" in bloque_lista_mov.group(0)
+
+        bloque_graficos = re.search(
+            r"function renderGraficosAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_graficos is not None
+        assert "resolverNombreEtiqueta(" in bloque_graficos.group(0)
+
+        # 4. Contexto de filtros compartido y sincronizado entre Movimientos y Resumen
+        assert "filtroCompartido:" in app_js
+        for campo in (
+            "desde",
+            "hasta",
+            "categoria",
+            "etiqueta",
+            "beneficiario",
+            "pagado_por",
+            "metodo_pago",
+            "es_hormiga",
+        ):
+            assert f"{campo}:" in app_js
+        assert "sincronizarFiltrosDesdeVista" in app_js
+        assert "aplicarFiltroCompartidoAControles" in app_js
+
+
+def test_pwa_movimientos_periodo_rapido_y_rango_efectivo_14(tmp_path: Path) -> None:
+    """Valida selector de periodo en Movimientos y envío de desde/hasta a /api/gastos (#14)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_tab_mov = re.search(
+            r'<section id="tab-movimientos".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_tab_mov is not None
+        html_mov = bloque_tab_mov.group(0)
+
+        assert 'id="mov-chips-rango-rapido"' in html_mov
+        patron_activo = (
+            r'class="chip chip-active"[^>]*data-rango="mes_actual"|'
+            r'data-rango="mes_actual"[^>]*class="chip chip-active"'
+        )
+        assert re.search(patron_activo, html_mov)
+        for rango in ("mes_actual", "mes_anterior", "ultimos_30_dias", "manual"):
+            assert f'data-rango="{rango}"' in html_mov
+        assert 'id="mov-grupo-rango-manual"' in html_mov
+        assert 'id="mov-desde"' in html_mov
+        assert 'id="mov-hasta"' in html_mov
+
+        assert "function calcularRangoFechasRapido(" in app_js
+        assert "mov-chips-rango-rapido" in app_js
+        assert "mov-grupo-rango-manual" in app_js
+
+        bloque_mov = re.search(
+            r"function construirQueryMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_mov is not None
+        cuerpo_mov = bloque_mov.group(0)
+        assert "calcularRangoFechasRapido" in cuerpo_mov
+        assert '"desde"' in cuerpo_mov and '"hasta"' in cuerpo_mov
+        assert "rango_rapido" not in cuerpo_mov
+
+
+def test_pwa_movimientos_busqueda_agrupacion_y_chips_activos_14(tmp_path: Path) -> None:
+    """Valida mov-buscar sin diacríticos, agrupación por fecha y chips activos removibles (#14)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+        app_css = client.get("/static/css/app.css").text
+
+        assert re.search(r'<input[^>]*id="mov-buscar"', html) is not None
+        assert 'id="mov-filtros-activos"' in html
+
+        # Búsqueda sin distinción de mayúsculas ni diacríticos sobre descripcion y notas
+        assert "function normalizarTextoBusqueda(" in app_js
+        assert 'normalize("NFD")' in app_js
+        assert "function filtrarMovimientosPorTexto(" in app_js
+        bloque_filtro_txt = re.search(
+            r"function filtrarMovimientosPorTexto\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_filtro_txt is not None
+        assert "gasto.descripcion" in bloque_filtro_txt.group(0)
+        assert "gasto.notas" in bloque_filtro_txt.group(0)
+
+        # Agrupación diaria y actualización de conteo/total filtrado
+        bloque_lista_mov = re.search(
+            r"function renderListaMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_lista_mov is not None
+        cuerpo_lista = bloque_lista_mov.group(0)
+        assert "filtrarMovimientosPorTexto" in cuerpo_lista
+        assert "renderFiltrosActivosMovimientos" in cuerpo_lista
+        assert "day-group" in cuerpo_lista
+        assert "day-group-header" in cuerpo_lista
+        assert "formatearFechaLegible" in cuerpo_lista
+        assert "movimientos-resumen-pill" in cuerpo_lista
+
+        # Barra de filtros activos removibles
+        assert "function renderFiltrosActivosMovimientos(" in app_js
+        assert "active-filter-chip" in app_js
+
+        # Estilos locales en app.css
+        assert ".day-group" in app_css
+        assert ".day-group-header" in app_css
+        assert ".active-filters-bar" in app_css
+        assert ".active-filter-chip" in app_css
+
+
+def test_pwa_kpi_cargado_a_credito_15(tmp_path: Path) -> None:
+    """Valida tarjeta KPI 'Cargado a crédito' calculada desde por_metodo_pago (#15)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_resumen = re.search(
+            r'<section id="tab-resumen".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        html_res = bloque_resumen.group(0)
+
+        assert "Cargado a crédito" in html_res
+        assert 'id="kpi-card-credito"' in html_res
+        assert 'id="kpi-credito"' in html_res
+        assert 'id="kpi-credito-pct"' in html_res
+
+        bloque_render_ana = re.search(
+            r"function renderAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_render_ana is not None
+        cuerpo_ana = bloque_render_ana.group(0)
+        assert "por_metodo_pago" in cuerpo_ana
+        assert '"Crédito"' in cuerpo_ana
+        assert ": 0;" in cuerpo_ana
+        assert "kpi-credito" in cuerpo_ana
+        assert "kpi-credito-pct" in cuerpo_ana
+
+        assert "kpi-card-credito" in app_js
+        assert 'aplicarDrillDown("metodo_pago", "Crédito")' in app_js
+
+
+def test_pwa_drilldown_desgloses_graficos_y_contexto_15(tmp_path: Path) -> None:
+    """Valida drill-down desde desgloses/gráficos y consistencia de contexto compartido (#15)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+        app_css = client.get("/static/css/app.css").text
+
+        for tabla_id in (
+            "tabla-categoria",
+            "tabla-metodo",
+            "tabla-beneficiario",
+            "tabla-pagador",
+        ):
+            assert f'id="{tabla_id}"' in html
+
+        bloque_drill = re.search(
+            r"function aplicarDrillDown\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_drill is not None
+        cuerpo_drill = bloque_drill.group(0)
+        assert "estado.filtroCompartido" in cuerpo_drill
+        assert 'cambiarTab("movimientos")' in cuerpo_drill
+        assert "rangoRapido" not in cuerpo_drill
+
+        bloque_render_ana = re.search(
+            r"function renderAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_render_ana is not None
+        cuerpo_ana = bloque_render_ana.group(0)
+        assert 'renderMiniTablaDesglose("tabla-categoria", resumen.por_categoria' in cuerpo_ana
+        assert 'renderMiniTablaDesglose("tabla-metodo", resumen.por_metodo_pago' in cuerpo_ana
+        assert (
+            'renderMiniTablaDesglose("tabla-beneficiario", resumen.por_beneficiario' in cuerpo_ana
+        )
+        assert 'renderMiniTablaDesglose("tabla-pagador", resumen.por_pagador' in cuerpo_ana
+        assert '"categoria"' in cuerpo_ana
+        assert '"metodo_pago"' in cuerpo_ana
+        assert '"beneficiario"' in cuerpo_ana
+
+        bloque_tabla = re.search(
+            r"function renderMiniTablaDesglose\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_tabla is not None
+        cuerpo_tabla = bloque_tabla.group(0)
+        assert "mini-row-interactive" in cuerpo_tabla
+        assert "aplicarDrillDown(" in cuerpo_tabla
+
+        bloque_graficos = re.search(
+            r"function renderGraficosAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_graficos is not None
+        cuerpo_graf = bloque_graficos.group(0)
+        assert "onClick" in cuerpo_graf
+        assert 'aplicarDrillDown("categoria"' in cuerpo_graf
+        assert 'aplicarDrillDown("etiqueta"' in cuerpo_graf
+
+        # Consistencia al limpiar filtros o regresar
+        assert "btn-limpiar-movimientos" in app_js
+        assert "renderFiltrosActivosMovimientos" in app_js
+
+        # Estilos locales táctiles en app.css
+        assert ".kpi-card-interactive" in app_css
+        assert ".mini-row-interactive" in app_css
+
+
+def test_pwa_kpi_proyeccion_cierre_y_variacion_anterior_17(tmp_path: Path) -> None:
+    """La UI sustituye 'Ticket promedio' por 'Proyección de cierre' con variación anterior (#17)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_resumen = re.search(
+            r'<section id="tab-resumen".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        html_res = bloque_resumen.group(0)
+
+        assert "Proyección de cierre" in html_res
+        assert ">Ticket promedio<" not in html_res
+        assert 'id="kpi-proyeccion"' in html_res
+        assert 'id="kpi-proyeccion-detalle"' in html_res
+        assert 'id="kpi-variacion"' in html_res
+
+        bloque_render_ana = re.search(
+            r"function renderAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_render_ana is not None
+        cuerpo_ana = bloque_render_ana.group(0)
+        assert "proyeccion_cierre_cop" in cuerpo_ana
+        assert "variacion_vs_anterior_pct" in cuerpo_ana
+        assert "ticket_promedio_cop" in cuerpo_ana
+        assert "kpi-proyeccion" in cuerpo_ana
+        assert "kpi-variacion" in cuerpo_ana
+        assert "vs periodo anterior" in cuerpo_ana
+
+
+def test_pwa_chart_ritmo_acumulado_y_serie_6_meses_18(tmp_path: Path) -> None:
+    """La PWA renderiza gráfico de ritmo acumulado y usa serie_ultimos_6_meses (#18)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_resumen = re.search(
+            r'<section id="tab-resumen".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        html_res = bloque_resumen.group(0)
+
+        assert 'id="chart-ritmo"' in html_res
+        assert "Ritmo acumulado" in html_res
+
+        bloque_graficos = re.search(
+            r"function renderGraficosAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_graficos is not None
+        cuerpo_graf = bloque_graficos.group(0)
+        assert "chart-ritmo" in cuerpo_graf
+        assert 'type: "line"' in cuerpo_graf
+        assert "serie_diaria_acumulada" in cuerpo_graf
+        assert "acumulado_actual_cop" in cuerpo_graf
+        assert "acumulado_anterior_cop" in cuerpo_graf
+        assert "spanGaps: false" in cuerpo_graf
+        assert "serie_ultimos_6_meses" in cuerpo_graf
+
+
+def test_pwa_navegacion_4_tabs_ajustes_topbar_mes_y_tendencias_19(tmp_path: Path) -> None:
+    """Valida separación Mes/Tendencias, 4 tabs en bottom-nav, Ajustes en topbar y mejoras (#19)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        # 1. Exactamente 4 botones en .bottom-nav (Registrar, Movimientos, Mes, Tendencias)
+        bloque_nav = re.search(
+            r'<nav class="bottom-nav"[^>]*>.*?</nav>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_nav is not None
+        html_nav = bloque_nav.group(0)
+        tabs_nav = re.findall(r'data-tab="([^"]+)"', html_nav)
+        assert tabs_nav == ["registrar", "movimientos", "resumen", "tendencias"]
+        assert "<span>Registrar</span>" in html_nav
+        assert "<span>Movimientos</span>" in html_nav
+        assert "<span>Mes</span>" in html_nav
+        assert "<span>Tendencias</span>" in html_nav
+        assert "Ajustes" not in html_nav
+
+        # 2. Botón Ajustes en .topbar junto a Cerrar sesión
+        bloque_topbar = re.search(
+            r'<header class="topbar"[^>]*>.*?</header>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_topbar is not None
+        html_topbar = bloque_topbar.group(0)
+        assert 'data-tab="ajustes"' in html_topbar
+        assert "Ajustes" in html_topbar
+        assert "btn-logout" in html_topbar
+
+        # 3. Mes (#tab-resumen): filtros avanzados plegables, barras horizontales y pagador <= 1
+        bloque_resumen = re.search(
+            r'<section id="tab-resumen".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        html_res = bloque_resumen.group(0)
+        assert 'id="ana-filtros-avanzados"' in html_res
+        assert 'id="chips-rango-rapido"' in html_res
+        assert 'id="ana-metodo"' in html_res
+        assert 'id="card-pagador-mes"' in html_res
+        assert 'id="chart-mensual"' not in html_res
+        assert 'id="tabla-recurrentes"' not in html_res
+
+        bloque_detalles = re.search(
+            r'<details id="ana-filtros-avanzados"[^>]*>.*?</details>',
+            html_res,
+            re.DOTALL,
+        )
+        assert bloque_detalles is not None
+        assert 'id="ana-categoria"' in bloque_detalles.group(0)
+        assert 'id="ana-metodo"' not in bloque_detalles.group(0)
+
+        bloque_graficos = re.search(
+            r"function renderGraficosAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_graficos is not None
+        cuerpo_graf = bloque_graficos.group(0)
+        assert 'type: "doughnut"' not in cuerpo_graf
+        assert 'indexAxis: "y"' in cuerpo_graf
+        assert "porcentaje.toFixed(1)" in cuerpo_graf
+
+        bloque_render_ana = re.search(
+            r"function renderAnalitica\(resumen\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_render_ana is not None
+        cuerpo_ana = bloque_render_ana.group(0)
+        assert "card-pagador-mes" in cuerpo_ana
+        assert ".length <= 1" in cuerpo_ana
+
+        # 4. Tendencias (#tab-tendencias): 6m, tendencia categorías ↑/↓, recurrentes 90d, pagador
+        bloque_tendencias = re.search(
+            r'<section id="tab-tendencias".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_tendencias is not None
+        html_tend = bloque_tendencias.group(0)
+        assert 'id="chart-mensual"' in html_tend
+        assert 'id="tabla-tendencia-categorias"' in html_tend
+        assert 'id="tabla-recurrentes"' in html_tend
+        assert 'id="tabla-tendencias-pagador"' in html_tend
+
+        assert "tendencia_categorias" in app_js
+        assert "gastos_recurrentes_90d" in app_js
+        assert "tabla-tendencia-categorias" in app_js
+        assert "tabla-tendencias-pagador" in app_js
+        assert "↑" in app_js and "↓" in app_js
+
+
+def test_pwa_es_fijo_controles_kpi_y_grafico_20(tmp_path: Path) -> None:
+    """Valida toggles es_fijo, filtros #mov-fijo/#ana-fijo, badge, KPI y gráfico (#20)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+        app_css = client.get("/static/css/app.css").text
+
+        # 1. Toggles en Registrar y Plantillas
+        assert re.search(r'<input[^>]*id="gasto-es-fijo"', html) is not None
+        assert re.search(r'<input[^>]*id="plantilla-es-fijo"', html) is not None
+        assert "gasto-es-fijo" in app_js
+        assert "plantilla-es-fijo" in app_js
+        assert "pl.es_fijo" in app_js
+
+        # 2. Filtros sincronizados #mov-fijo y #ana-fijo
+        assert re.search(r'<select[^>]*id="mov-fijo"', html) is not None
+        assert re.search(r'<select[^>]*id="ana-fijo"', html) is not None
+        assert '["es_fijo", "mov-fijo", "ana-fijo"]' in app_js
+        assert "es_fijo:" in app_js
+
+        bloque_mov = re.search(
+            r"function construirQueryMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_mov is not None and '"es_fijo"' in bloque_mov.group(0)
+
+        bloque_ana = re.search(
+            r"function construirQueryAnalitica\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_ana is not None and '"es_fijo"' in bloque_ana.group(0)
+
+        # 3. Badge Fijo en Movimientos
+        assert "badge-fijo" in app_js
+        assert ".badge-fijo" in app_css
+
+        # 4. KPI Fijos vs Variables en Mes
+        bloque_resumen = re.search(
+            r'<section id="tab-resumen".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        assert 'id="kpi-fijo"' in bloque_resumen.group(0)
+        assert "Fijos vs Variables" in bloque_resumen.group(0)
+        assert "total_fijo_cop" in app_js
+        assert "total_variable_cop" in app_js
+
+        # 5. Gráfico Fijos vs Variables en Tendencias
+        bloque_tendencias = re.search(
+            r'<section id="tab-tendencias".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_tendencias is not None
+        assert 'id="chart-fijo-variable"' in bloque_tendencias.group(0)
+        assert "chart-fijo-variable" in app_js
+
+
+def test_pwa_tendencias_dia_semana_y_movimientos_autor_21(tmp_path: Path) -> None:
+    """Valida gráfico/tabla por día de semana en Tendencias y autor en Movimientos (#21)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_tendencias = re.search(
+            r'<section id="tab-tendencias".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_tendencias is not None
+        html_tend = bloque_tendencias.group(0)
+        assert 'id="chart-dia-semana"' in html_tend
+        assert "por_dia_semana" in app_js
+        assert "chart-dia-semana" in app_js
+
+        bloque_lista_mov = re.search(
+            r"function renderListaMovimientos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_lista_mov is not None
+        assert "creado_por_nombre" in bloque_lista_mov.group(0)

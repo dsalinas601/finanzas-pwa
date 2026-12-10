@@ -13,11 +13,13 @@ from finanzas_pwa.domain import (
     MetodoPago,
     NoEncontradoError,
     Pagador,
+    Usuario,
     ValidacionDominioError,
 )
 from tests.application.dobles import (
     InMemoryEtiquetaRepository,
     InMemoryGastoRepository,
+    InMemoryUsuarioRepository,
     RelojControlado,
 )
 
@@ -268,3 +270,96 @@ def test_registrar_gasto_errores_no_encontrado_en_editar_y_eliminar_5() -> None:
 
     with pytest.raises(NoEncontradoError):
         servicio.eliminar(999)
+
+
+def test_registrar_gasto_soporta_y_filtra_es_fijo_20() -> None:
+    """RegistrarGasto persiste, edita y filtra es_fijo validando booleano estricto (#20)."""
+    servicio, _, _, _ = _crear_entorno()
+
+    fijo = servicio.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 7),
+            descripcion="Arriendo",
+            monto_cop=1_800_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+        ),
+        usuario_id=1,
+    )
+    variable = servicio.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 7),
+            descripcion="Café",
+            monto_cop=10_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.DANIEL,
+            pagado_por=Pagador.DANIEL,
+            metodo_pago=MetodoPago.EFECTIVO,
+            es_fijo=False,
+        ),
+        usuario_id=1,
+    )
+    assert fijo.es_fijo is True
+    assert variable.es_fijo is False
+
+    solo_fijos = servicio.listar(FiltroGastos(es_fijo=True))
+    assert [g.id for g in solo_fijos] == [fijo.id]
+
+    solo_variables = servicio.listar(FiltroGastos(es_fijo=False))
+    assert [g.id for g in solo_variables] == [variable.id]
+
+    assert variable.id is not None
+    actualizado = servicio.editar(
+        variable.id,
+        DatosGasto(
+            fecha=variable.fecha,
+            descripcion="Suscripción café",
+            monto_cop=50_000,
+            categoria=variable.categoria,
+            beneficiario=variable.beneficiario,
+            pagado_por=variable.pagado_por,
+            metodo_pago=variable.metodo_pago,
+            es_fijo=True,
+        ),
+        usuario_id=2,
+    )
+    assert actualizado.es_fijo is True
+
+    with pytest.raises(ValidacionDominioError) as exc_fijo:
+        servicio.listar(FiltroGastos(es_fijo="si"))  # type: ignore[arg-type]
+    assert exc_fijo.value.campo == "es_fijo"
+
+
+def test_registrar_gasto_obtener_nombres_usuarios_21() -> None:
+    """Retorna diccionario id->nombre_visible con usuario_repo o {} si no se inyecta (#21)."""
+    etiqueta_repo = InMemoryEtiquetaRepository()
+    gasto_repo = InMemoryGastoRepository(etiqueta_repo)
+    usuario_repo = InMemoryUsuarioRepository(
+        (
+            Usuario(
+                username="daniel",
+                nombre_visible="Daniel",
+                password_hash="hash-1",
+                activo=True,
+            ),
+            Usuario(
+                username="lina",
+                nombre_visible="Lina",
+                password_hash="hash-2",
+                activo=True,
+            ),
+        )
+    )
+
+    servicio_con_repo = RegistrarGasto(
+        gasto_repo,
+        etiqueta_repo,
+        usuario_repo=usuario_repo,
+    )
+    assert servicio_con_repo.obtener_nombres_usuarios() == {1: "Daniel", 2: "Lina"}
+
+    servicio_sin_repo = RegistrarGasto(gasto_repo, etiqueta_repo)
+    assert servicio_sin_repo.obtener_nombres_usuarios() == {}

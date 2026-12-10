@@ -117,6 +117,7 @@ class Gasto:
     metodo_pago: MetodoPago
     etiquetas: tuple[str, ...] = ()
     es_hormiga: bool = False
+    es_fijo: bool = False
     notas: str | None = None
     id: int | None = None
     creado_por_id: int | None = None
@@ -177,6 +178,11 @@ class Gasto:
             "es_hormiga",
             validar_booleano(self.es_hormiga, campo="es_hormiga"),
         )
+        object.__setattr__(
+            self,
+            "es_fijo",
+            validar_booleano(self.es_fijo, campo="es_fijo"),
+        )
         object.__setattr__(self, "notas", validar_notas(self.notas, campo="notas"))
         if self.creado_por_id is not None:
             object.__setattr__(
@@ -215,6 +221,7 @@ class PlantillaRapida:
     metodo_pago: MetodoPago
     etiquetas: tuple[str, ...] = ()
     es_hormiga: bool = False
+    es_fijo: bool = False
     id: int | None = None
 
     def __post_init__(self) -> None:
@@ -259,4 +266,9 @@ class PlantillaRapida:
             self,
             "es_hormiga",
             validar_booleano(self.es_hormiga, campo="es_hormiga"),
+        )
+        object.__setattr__(
+            self,
+            "es_fijo",
+            validar_booleano(self.es_fijo, campo="es_fijo"),
         )

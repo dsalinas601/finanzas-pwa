@@ -539,3 +539,89 @@ def test_sqlite_usuario_y_plantilla_repositories_crud_completo_3(tmp_path: Path)
 
     with pytest.raises(NoEncontradoError):
         repo_plantillas.eliminar(creada.id)
+
+
+def test_sqlite_repositorios_gastos_y_plantillas_es_fijo_20(tmp_path: Path) -> None:
+    """Persiste, actualiza y filtra es_fijo en repositorios de gastos y plantillas (#20)."""
+    _db, _ru, _re, repo_gastos, repo_plantillas, daniel, _lina = _preparar_entorno(tmp_path)
+
+    g_fijo = repo_gastos.crear(
+        Gasto(
+            fecha=date(2026, 12, 1),
+            descripcion="Arriendo",
+            monto_cop=1_800_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+            creado_por_id=daniel.id,
+            actualizado_por_id=daniel.id,
+        )
+    )
+    g_var = repo_gastos.crear(
+        Gasto(
+            fecha=date(2026, 12, 2),
+            descripcion="Mercado",
+            monto_cop=250_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            es_fijo=False,
+            creado_por_id=daniel.id,
+            actualizado_por_id=daniel.id,
+        )
+    )
+    assert g_fijo.id is not None and g_var.id is not None
+    assert repo_gastos.obtener_por_id(g_fijo.id) == g_fijo
+    assert repo_gastos.obtener_por_id(g_var.id) == g_var
+
+    assert [g.id for g in repo_gastos.listar(FiltroGastos(es_fijo=True))] == [g_fijo.id]
+    assert [g.id for g in repo_gastos.listar(FiltroGastos(es_fijo=False))] == [g_var.id]
+
+    editado = repo_gastos.actualizar(
+        Gasto(
+            id=g_var.id,
+            fecha=g_var.fecha,
+            descripcion="Mercado fijo",
+            monto_cop=300_000,
+            categoria=g_var.categoria,
+            beneficiario=g_var.beneficiario,
+            pagado_por=g_var.pagado_por,
+            metodo_pago=g_var.metodo_pago,
+            es_fijo=True,
+            creado_por_id=daniel.id,
+            actualizado_por_id=daniel.id,
+        )
+    )
+    assert editado.es_fijo is True
+    assert len(repo_gastos.listar(FiltroGastos(es_fijo=True))) == 2
+
+    pl = repo_plantillas.crear(
+        PlantillaRapida(
+            nombre="Internet hogar",
+            monto_sugerido_cop=120_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+        )
+    )
+    assert pl.id is not None
+    assert pl.es_fijo is True
+    assert repo_plantillas.obtener_por_id(pl.id) == pl
+    assert repo_plantillas.listar() == (pl,)
+
+    pl_upd = repo_plantillas.actualizar(
+        PlantillaRapida(
+            id=pl.id,
+            nombre="Internet hogar",
+            monto_sugerido_cop=120_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=False,
+        )
+    )
+    assert pl_upd.es_fijo is False

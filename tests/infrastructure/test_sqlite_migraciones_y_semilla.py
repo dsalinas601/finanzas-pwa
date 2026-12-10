@@ -29,11 +29,11 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
     ruta_db = tmp_path / "datos" / "finanzas.db"
 
     version_1 = inicializar_base_datos(ruta_db, cargar_semilla=False)
-    assert version_1 == 1
+    assert version_1 == 2
 
     # Re-ejecución idempotente
     version_2 = inicializar_base_datos(ruta_db, cargar_semilla=False)
-    assert version_2 == 1
+    assert version_2 == 2
 
     conn = abrir_conexion(ruta_db)
     try:
@@ -43,7 +43,7 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
 
         assert foreign_keys == 1
         assert journal_mode == "wal"
-        assert user_version == 1
+        assert user_version == 2
 
         tablas = {
             row[0]
@@ -82,6 +82,7 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
         assert ("gastos", "categoria") in columnas_indexadas
         assert ("gastos", "beneficiario") in columnas_indexadas
         assert ("gastos", "es_hormiga") in columnas_indexadas
+        assert ("gastos", "es_fijo") in columnas_indexadas
         assert ("gasto_etiquetas", "etiqueta_id") in columnas_indexadas
     finally:
         conn.close()
@@ -381,3 +382,92 @@ def test_infrastructure_no_importa_presentation_ni_raices_composicion_3() -> Non
                 assert nodo.module.split(".")[0] not in prohibidos
                 for prohibido in prohibidos:
                     assert not (nodo.module == prohibido or nodo.module.startswith(f"{prohibido}."))
+
+
+def test_sqlite_migracion_002_es_fijo_idempotente_y_preserva_registros_previos_20(
+    tmp_path: Path,
+) -> None:
+    """Migra desde v1 a v2 añadiendo es_fijo, CHECK (0/1), idx_gastos_es_fijo y default 0 (#20)."""
+    import shutil
+
+    ruta_db = tmp_path / "upgrade.db"
+    dir_v1 = tmp_path / "migs_v1"
+    dir_v1.mkdir()
+    migrations_reales = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "finanzas_pwa"
+        / "infrastructure"
+        / "migrations"
+    )
+    shutil.copy(migrations_reales / "001_esquema_inicial.sql", dir_v1 / "001_esquema_inicial.sql")
+
+    v1 = inicializar_base_datos(ruta_db, cargar_semilla=False, directorio_migraciones=dir_v1)
+    assert v1 == 1
+
+    conn = abrir_conexion(ruta_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO gastos (
+                fecha, descripcion, monto_cop, categoria, beneficiario,
+                pagado_por, metodo_pago, es_hormiga, notas,
+                creado_por_id, actualizado_por_id, created_at, updated_at
+            ) VALUES (
+                '2026-12-01', 'Registro previo', 20000, 'Hogar', 'Hogar',
+                'Compartido', 'Efectivo', 0, NULL,
+                NULL, NULL, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO plantillas_rapidas (
+                nombre, monto_sugerido_cop, categoria, beneficiario, metodo_pago, es_hormiga
+            ) VALUES ('Plantilla previa', 10000, 'Hogar', 'Hogar', 'Efectivo', 0)
+            """
+        )
+    finally:
+        conn.close()
+
+    v2 = inicializar_base_datos(ruta_db, cargar_semilla=False)
+    assert v2 == 2
+    assert inicializar_base_datos(ruta_db, cargar_semilla=False) == 2
+
+    conn = abrir_conexion(ruta_db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        cols_gastos = {
+            row["name"] for row in conn.execute("PRAGMA table_info('gastos')").fetchall()
+        }
+        cols_plantillas = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info('plantillas_rapidas')").fetchall()
+        }
+        assert "es_fijo" in cols_gastos
+        assert "es_fijo" in cols_plantillas
+
+        assert conn.execute("SELECT es_fijo FROM gastos").fetchone()[0] == 0
+        assert conn.execute("SELECT es_fijo FROM plantillas_rapidas").fetchone()[0] == 0
+
+        idx = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_gastos_es_fijo'"
+        ).fetchone()
+        assert idx is not None
+
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                """
+                INSERT INTO gastos (
+                    fecha, descripcion, monto_cop, categoria, beneficiario,
+                    pagado_por, metodo_pago, es_hormiga, es_fijo, notas,
+                    creado_por_id, actualizado_por_id, created_at, updated_at
+                ) VALUES (
+                    '2026-12-01', 'Invalido', 10000, 'Hogar', 'Hogar',
+                    'Compartido', 'Efectivo', 0, 2, NULL,
+                    NULL, NULL, '2026-12-01T12:00:00Z', '2026-12-01T12:00:00Z'
+                )
+                """
+            )
+    finally:
+        conn.close()

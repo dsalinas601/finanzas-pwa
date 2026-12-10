@@ -291,3 +291,73 @@ def test_plantilla_rapida_creacion_valida_e_invariantes_1() -> None:
         with pytest.raises(ValidacionDominioError) as exc_info:
             PlantillaRapida(**{**base_plantilla, **override})
         assert exc_info.value.campo == campo_esperado
+
+
+def test_gasto_y_plantilla_soportan_es_fijo_validado_booleano_20() -> None:
+    """Valida es_fijo booleano estricto y default False en Gasto y PlantillaRapida (#20)."""
+    gasto_default = Gasto(
+        fecha=date(2026, 12, 7),
+        descripcion="Café",
+        monto_cop=8_000,
+        categoria=Categoria.ALIMENTACION,
+        beneficiario=Beneficiario.DANIEL,
+        pagado_por=Pagador.COMPARTIDO,
+        metodo_pago=MetodoPago.EFECTIVO,
+    )
+    assert gasto_default.es_fijo is False
+
+    gasto_fijo = Gasto(
+        fecha=date(2026, 12, 7),
+        descripcion="Arriendo",
+        monto_cop=1_800_000,
+        categoria=Categoria.HOGAR,
+        beneficiario=Beneficiario.HOGAR,
+        pagado_por=Pagador.COMPARTIDO,
+        metodo_pago=MetodoPago.TRANSFERENCIA,
+        es_fijo=True,
+    )
+    assert gasto_fijo.es_fijo is True
+
+    plantilla_default = PlantillaRapida(
+        nombre="Café",
+        monto_sugerido_cop=8_000,
+        categoria=Categoria.ALIMENTACION,
+        beneficiario=Beneficiario.DANIEL,
+        metodo_pago=MetodoPago.EFECTIVO,
+    )
+    assert plantilla_default.es_fijo is False
+
+    plantilla_fija = PlantillaRapida(
+        nombre="Arriendo",
+        monto_sugerido_cop=1_800_000,
+        categoria=Categoria.HOGAR,
+        beneficiario=Beneficiario.HOGAR,
+        metodo_pago=MetodoPago.TRANSFERENCIA,
+        es_fijo=True,
+    )
+    assert plantilla_fija.es_fijo is True
+
+    for valor_invalido in ("si", 1, None):
+        with pytest.raises(ValidacionDominioError) as exc_gasto:
+            Gasto(
+                fecha=date(2026, 12, 7),
+                descripcion="Arriendo",
+                monto_cop=100_000,
+                categoria=Categoria.HOGAR,
+                beneficiario=Beneficiario.HOGAR,
+                pagado_por=Pagador.COMPARTIDO,
+                metodo_pago=MetodoPago.TRANSFERENCIA,
+                es_fijo=valor_invalido,  # type: ignore[arg-type]
+            )
+        assert exc_gasto.value.campo == "es_fijo"
+
+        with pytest.raises(ValidacionDominioError) as exc_plantilla:
+            PlantillaRapida(
+                nombre="Arriendo",
+                monto_sugerido_cop=100_000,
+                categoria=Categoria.HOGAR,
+                beneficiario=Beneficiario.HOGAR,
+                metodo_pago=MetodoPago.TRANSFERENCIA,
+                es_fijo=valor_invalido,  # type: ignore[arg-type]
+            )
+        assert exc_plantilla.value.campo == "es_fijo"

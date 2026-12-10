@@ -90,6 +90,7 @@ def _fila_a_gasto(fila: sqlite3.Row, etiquetas: tuple[str, ...]) -> Gasto:
         metodo_pago=MetodoPago(str(fila["metodo_pago"])),
         etiquetas=etiquetas,
         es_hormiga=bool(fila["es_hormiga"]),
+        es_fijo=bool(fila["es_fijo"]),
         notas=None if fila["notas"] is None else str(fila["notas"]),
         creado_por_id=None if fila["creado_por_id"] is None else int(fila["creado_por_id"]),
         actualizado_por_id=(
@@ -129,10 +130,10 @@ class SqliteGastoRepository:
                     """
                     INSERT INTO gastos (
                         fecha, descripcion, monto_cop, categoria, beneficiario,
-                        pagado_por, metodo_pago, es_hormiga, notas,
+                        pagado_por, metodo_pago, es_hormiga, es_fijo, notas,
                         creado_por_id, actualizado_por_id, created_at, updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         gasto.fecha.isoformat(),
@@ -143,6 +144,7 @@ class SqliteGastoRepository:
                         gasto.pagado_por.value,
                         gasto.metodo_pago.value,
                         1 if gasto.es_hormiga else 0,
+                        1 if gasto.es_fijo else 0,
                         gasto.notas,
                         gasto.creado_por_id,
                         gasto.actualizado_por_id,
@@ -168,6 +170,7 @@ class SqliteGastoRepository:
                 metodo_pago=gasto.metodo_pago,
                 etiquetas=etiquetas_persistidas,
                 es_hormiga=gasto.es_hormiga,
+                es_fijo=gasto.es_fijo,
                 notas=gasto.notas,
                 creado_por_id=gasto.creado_por_id,
                 actualizado_por_id=gasto.actualizado_por_id,
@@ -185,7 +188,7 @@ class SqliteGastoRepository:
                 """
                 SELECT
                     id, fecha, descripcion, monto_cop, categoria, beneficiario,
-                    pagado_por, metodo_pago, es_hormiga, notas,
+                    pagado_por, metodo_pago, es_hormiga, es_fijo, notas,
                     creado_por_id, actualizado_por_id, created_at, updated_at
                 FROM gastos
                 WHERE id = ?
@@ -231,7 +234,7 @@ class SqliteGastoRepository:
                     UPDATE gastos
                     SET fecha = ?, descripcion = ?, monto_cop = ?, categoria = ?,
                         beneficiario = ?, pagado_por = ?, metodo_pago = ?, es_hormiga = ?,
-                        notas = ?, actualizado_por_id = ?, updated_at = ?
+                        es_fijo = ?, notas = ?, actualizado_por_id = ?, updated_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -243,6 +246,7 @@ class SqliteGastoRepository:
                         gasto.pagado_por.value,
                         gasto.metodo_pago.value,
                         1 if gasto.es_hormiga else 0,
+                        1 if gasto.es_fijo else 0,
                         gasto.notas,
                         gasto.actualizado_por_id,
                         _formatear_utc(actualizado_en),
@@ -269,6 +273,7 @@ class SqliteGastoRepository:
                 metodo_pago=gasto.metodo_pago,
                 etiquetas=etiquetas_persistidas,
                 es_hormiga=gasto.es_hormiga,
+                es_fijo=gasto.es_fijo,
                 notas=gasto.notas,
                 creado_por_id=creado_por_id,
                 actualizado_por_id=gasto.actualizado_por_id,
@@ -319,6 +324,9 @@ class SqliteGastoRepository:
             if filtro.es_hormiga is not None:
                 condiciones.append("g.es_hormiga = ?")
                 parametros.append(1 if filtro.es_hormiga else 0)
+            if filtro.es_fijo is not None:
+                condiciones.append("g.es_fijo = ?")
+                parametros.append(1 if filtro.es_fijo else 0)
             if filtro.etiqueta is not None:
                 slug = normalizar_slug(filtro.etiqueta, campo="etiqueta")
                 condiciones.append(
@@ -337,7 +345,7 @@ class SqliteGastoRepository:
         sql = f"""
             SELECT
                 g.id, g.fecha, g.descripcion, g.monto_cop, g.categoria, g.beneficiario,
-                g.pagado_por, g.metodo_pago, g.es_hormiga, g.notas,
+                g.pagado_por, g.metodo_pago, g.es_hormiga, g.es_fijo, g.notas,
                 g.creado_por_id, g.actualizado_por_id, g.created_at, g.updated_at
             FROM gastos g
             {clausula_where}

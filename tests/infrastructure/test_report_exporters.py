@@ -325,6 +325,7 @@ def test_markdown_exporter_cumple_puerto_y_11_secciones_en_orden_exacto_6(
 
     # 3. Resumen general
     sec_resumen = texto[posiciones[2] : posiciones[3]]
+    assert "| Días transcurridos | 61 |" in sec_resumen
     assert "1590000" in sec_resumen
     assert "| Conteo de movimientos | 5 |" in sec_resumen
     assert "40000" in sec_resumen
@@ -533,5 +534,64 @@ def test_exportar_reporte_integracion_con_exportadores_reales_6() -> None:
     texto_md = rep_md.contenido.decode("utf-8")
     assert "tipo: reporte_gastos_finanzas_pwa" in texto_md
     assert 'generado_en: "2026-12-07T15:00:00Z"' in texto_md
+    assert "| Días transcurridos | 7 |" in texto_md
+    assert "| Gasto diario promedio (COP) | 27857.14 |" in texto_md
     assert "total_registros: 2" in texto_md
     assert "Mercado hogar" in texto_md
+
+
+def test_exportadores_csv_y_markdown_incluyen_es_fijo_20() -> None:
+    """CsvReportExporter y MarkdownReportExporter exponen es_fijo y totales fijo/variable (#20)."""
+    ts_utc = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
+    gastos = (
+        Gasto(
+            id=1,
+            fecha=date(2026, 12, 1),
+            descripcion="Arriendo",
+            monto_cop=1_500_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+        ),
+        Gasto(
+            id=2,
+            fecha=date(2026, 12, 5),
+            descripcion="Mercado",
+            monto_cop=500_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            es_fijo=False,
+        ),
+    )
+    resumen = calcular_resumen_analitico(
+        gastos,
+        periodo_desde=date(2026, 12, 1),
+        periodo_hasta=date(2026, 12, 31),
+        fecha_referencia=date(2026, 12, 7),
+    )
+    filtros = FiltroGastos(desde=date(2026, 12, 1), hasta=date(2026, 12, 31), es_fijo=True)
+
+    assert "es_fijo" in CSV_HEADERS
+    csv_bytes = CsvReportExporter().exportar(gastos, resumen, filtros=filtros, generado_en=ts_utc)
+    filas = list(csv.reader(io.StringIO(csv_bytes[3:].decode("utf-8")), delimiter=";"))
+    fila_1 = dict(zip(CSV_HEADERS, filas[1], strict=True))
+    fila_2 = dict(zip(CSV_HEADERS, filas[2], strict=True))
+    assert fila_1["es_fijo"] == "true"
+    assert fila_2["es_fijo"] == "false"
+
+    md_exporter = MarkdownReportExporter()
+    md_1 = md_exporter.exportar(gastos, resumen, filtros=filtros, generado_en=ts_utc)
+    md_2 = md_exporter.exportar(gastos, resumen, filtros=filtros, generado_en=ts_utc)
+    assert md_1 == md_2
+    texto_md = md_1.decode("utf-8")
+    assert "  es_fijo: true" in texto_md
+    assert "`es_fijo`:" in texto_md
+    assert "| Total gastos fijos (COP) | 1500000 |" in texto_md
+    assert "| Conteo gastos fijos | 1 |" in texto_md
+    assert "| Porcentaje gastos fijos | 75.00% |" in texto_md
+    assert "| Total gastos variables (COP) | 500000 |" in texto_md
+    assert "| es_hormiga | es_fijo | notas |" in texto_md

@@ -14,6 +14,7 @@ from finanzas_pwa.application.puertos import (
     EtiquetaRepositoryPort,
     FiltroGastos,
     GastoRepositoryPort,
+    UsuarioRepositoryPort,
 )
 from finanzas_pwa.domain import (
     Beneficiario,
@@ -25,6 +26,7 @@ from finanzas_pwa.domain import (
     ValidacionDominioError,
     fecha_actual_bogota,
     normalizar_slug,
+    validar_booleano,
     validar_id_positivo,
 )
 
@@ -42,6 +44,7 @@ class DatosGasto:
     metodo_pago: MetodoPago
     etiquetas: Sequence[str] = ()
     es_hormiga: bool = False
+    es_fijo: bool = False
     notas: str | None = None
 
 
@@ -63,10 +66,12 @@ class RegistrarGasto:
         gasto_repo: GastoRepositoryPort,
         etiqueta_repo: EtiquetaRepositoryPort,
         *,
+        usuario_repo: UsuarioRepositoryPort | None = None,
         reloj_utc: RelojUtc | None = None,
     ) -> None:
         self._gasto_repo = gasto_repo
         self._etiqueta_repo = etiqueta_repo
+        self._usuario_repo = usuario_repo
         self._reloj_utc = reloj_utc
 
     def crear(self, datos: DatosGasto, *, usuario_id: int) -> Gasto:
@@ -85,6 +90,7 @@ class RegistrarGasto:
             metodo_pago=datos.metodo_pago,
             etiquetas=tuple(datos.etiquetas),
             es_hormiga=datos.es_hormiga,
+            es_fijo=datos.es_fijo,
             notas=datos.notas,
             creado_por_id=usuario_valido,
             actualizado_por_id=usuario_valido,
@@ -139,6 +145,11 @@ class RegistrarGasto:
             if filtro_base.etiqueta is not None
             else None
         )
+        es_fijo_normalizado = (
+            validar_booleano(filtro_base.es_fijo, campo="es_fijo")
+            if filtro_base.es_fijo is not None
+            else None
+        )
         filtro_normalizado = FiltroGastos(
             desde=desde,
             hasta=hasta,
@@ -148,6 +159,7 @@ class RegistrarGasto:
             pagado_por=filtro_base.pagado_por,
             metodo_pago=filtro_base.metodo_pago,
             es_hormiga=filtro_base.es_hormiga,
+            es_fijo=es_fijo_normalizado,
         )
         return self._gasto_repo.listar(filtro_normalizado)
 
@@ -172,6 +184,7 @@ class RegistrarGasto:
             metodo_pago=datos.metodo_pago,
             etiquetas=tuple(datos.etiquetas),
             es_hormiga=datos.es_hormiga,
+            es_fijo=datos.es_fijo,
             notas=datos.notas,
             creado_por_id=existente.creado_por_id,
             actualizado_por_id=editor_id,
@@ -205,3 +218,13 @@ class RegistrarGasto:
             metodo_pago=ultimo_metodo if ultimo_metodo is not None else MetodoPago.EFECTIVO,
             es_hormiga=False,
         )
+
+    def obtener_nombres_usuarios(self) -> dict[int, str]:
+        """Retorna un mapa usuario_id -> nombre_visible para trazabilidad de autoría."""
+        if self._usuario_repo is None:
+            return {}
+        return {
+            usuario.id: usuario.nombre_visible
+            for usuario in self._usuario_repo.listar()
+            if usuario.id is not None
+        }

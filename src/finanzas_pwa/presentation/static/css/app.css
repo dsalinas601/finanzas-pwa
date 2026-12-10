@@ -139,6 +139,19 @@ body {
   font-weight: 600;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.nav-item-topbar-active {
+  background: var(--primary-soft);
+  border-color: #99f6e4;
+  color: var(--primary-ink);
+}
+
 .main-content {
   width: 100%;
   max-width: 56rem;
@@ -473,6 +486,7 @@ body {
 .badge-primary,
 .badge-muted,
 .badge-hormiga,
+.badge-fijo,
 .tag-pill {
   display: inline-flex;
   align-items: center;
@@ -499,6 +513,12 @@ body {
   color: var(--amber-ink);
 }
 
+.badge-fijo {
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+}
+
 .tag-pill {
   background: var(--surface-muted);
   color: var(--text);
@@ -522,6 +542,92 @@ body {
 }
 
 /* Movimientos */
+.active-filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+  border: 1px solid #99f6e4;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.active-filter-chip:hover {
+  border-color: var(--primary);
+}
+
+.active-filter-chip-close {
+  font-size: 0.875rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.day-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.day-group-date {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+.day-group-iso {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.day-group-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.day-group-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.day-group-subtotal {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--primary-ink);
+}
+
+.day-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 .expense-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -600,6 +706,25 @@ body {
   border-color: var(--amber-border);
 }
 
+.kpi-card-interactive {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  border-color: #99f6e4;
+  background: #f0fdfa;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+.kpi-card-interactive:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.kpi-card-interactive:active {
+  transform: scale(0.99);
+}
+
 .kpi-label {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -615,6 +740,16 @@ body {
 .kpi-meta {
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.kpi-delta-up {
+  color: #be123c;
+  font-weight: 700;
+}
+
+.kpi-delta-down {
+  color: #047857;
+  font-weight: 700;
 }
 
 .charts-grid {
@@ -659,6 +794,23 @@ body {
   padding-bottom: 0;
 }
 
+.mini-row-interactive {
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: none;
+  border-bottom: 1px solid var(--surface-muted);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.mini-row-interactive:hover {
+  background: var(--surface-muted);
+}
+
 .mini-row-title {
   font-weight: 600;
   color: var(--text);
@@ -674,6 +826,54 @@ body {
   text-align: right;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.filters-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 0.5rem 0.75rem;
+}
+
+.filters-summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary-ink);
+  list-style: none;
+  user-select: none;
+}
+
+.filters-summary::-webkit-details-marker {
+  display: none;
+}
+
+.filters-details[open] .filters-summary {
+  margin-bottom: 0.625rem;
+}
+
+.trend-badge {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.125rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.trend-up {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.trend-down {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.trend-flat {
+  background: var(--surface-muted);
+  color: var(--text-muted);
 }
 
 /* Filas de gestión (etiquetas y plantillas) */

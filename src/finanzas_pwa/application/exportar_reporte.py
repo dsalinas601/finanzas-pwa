@@ -11,7 +11,11 @@ from finanzas_pwa.application.filtros import (
     resolver_filtro_consulta,
 )
 from finanzas_pwa.application.puertos import GastoRepositoryPort, ReportExporterPort
-from finanzas_pwa.domain import ValidacionDominioError, calcular_resumen_analitico
+from finanzas_pwa.domain import (
+    ValidacionDominioError,
+    calcular_resumen_analitico,
+    fecha_actual_bogota,
+)
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,7 @@ class ExportarReporte:
             gastos,
             periodo_desde=periodo_desde,
             periodo_hasta=periodo_hasta,
+            fecha_referencia=fecha_actual_bogota(ahora_utc),
         )
         contenido = exportador.exportar(
             gastos,

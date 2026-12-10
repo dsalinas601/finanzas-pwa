@@ -15,6 +15,7 @@ from finanzas_pwa.domain import (
     AutenticacionError,
     Beneficiario,
     Categoria,
+    Gasto,
     MetodoPago,
     Pagador,
     Usuario,
@@ -45,6 +46,21 @@ def _requerir_usuario_id(usuario: Usuario) -> int:
     if usuario.id is None:
         raise AutenticacionError("La sesión actual no contiene un identificador de usuario válido.")
     return usuario.id
+
+
+def _resolver_nombre_autor(
+    gasto: Gasto,
+    nombres_usuarios: dict[int, str],
+    usuario_actual: Usuario | None = None,
+) -> str | None:
+    """Resuelve nombre_visible del creador del gasto o None si no se encuentra."""
+    if gasto.creado_por_id is None:
+        return None
+    if gasto.creado_por_id in nombres_usuarios:
+        return nombres_usuarios[gasto.creado_por_id]
+    if usuario_actual is not None and usuario_actual.id == gasto.creado_por_id:
+        return usuario_actual.nombre_visible
+    return None
 
 
 def crear_router_catalogos(*, registrar_gasto: RegistrarGasto) -> APIRouter:
@@ -90,7 +106,11 @@ def crear_router_gastos(
             usuario_id=usuario_id,
             gasto_id=creado.id,
         )
-        return GastoResponse.desde_entidad(creado)
+        nombres = registrar_gasto.obtener_nombres_usuarios()
+        return GastoResponse.desde_entidad(
+            creado,
+            creado_por_nombre=_resolver_nombre_autor(creado, nombres, usuario),
+        )
 
     @router.get("", response_model=list[GastoResponse])
     def listar_gastos(
@@ -104,6 +124,7 @@ def crear_router_gastos(
         pagado_por: Pagador | None = None,
         metodo_pago: MetodoPago | None = None,
         es_hormiga: bool | None = None,
+        es_fijo: bool | None = None,
     ) -> list[GastoResponse]:
         """Lista todos los gastos compartidos aplicando filtros combinables opcionales."""
         filtro = FiltroGastos(
@@ -115,9 +136,17 @@ def crear_router_gastos(
             pagado_por=pagado_por,
             metodo_pago=metodo_pago,
             es_hormiga=es_hormiga,
+            es_fijo=es_fijo,
         )
         gastos = registrar_gasto.listar(filtro, mes=mes)
-        return [GastoResponse.desde_entidad(gasto) for gasto in gastos]
+        nombres = registrar_gasto.obtener_nombres_usuarios()
+        return [
+            GastoResponse.desde_entidad(
+                gasto,
+                creado_por_nombre=_resolver_nombre_autor(gasto, nombres),
+            )
+            for gasto in gastos
+        ]
 
     @router.get("/{gasto_id}", response_model=GastoResponse)
     def obtener_gasto(
@@ -126,7 +155,11 @@ def crear_router_gastos(
     ) -> GastoResponse:
         """Consulta un gasto compartido por identificador (200/404)."""
         gasto = registrar_gasto.obtener(gasto_id)
-        return GastoResponse.desde_entidad(gasto)
+        nombres = registrar_gasto.obtener_nombres_usuarios()
+        return GastoResponse.desde_entidad(
+            gasto,
+            creado_por_nombre=_resolver_nombre_autor(gasto, nombres),
+        )
 
     @router.put("/{gasto_id}", response_model=GastoResponse)
     def editar_gasto(
@@ -148,7 +181,11 @@ def crear_router_gastos(
             usuario_id=usuario_id,
             gasto_id=actualizado.id,
         )
-        return GastoResponse.desde_entidad(actualizado)
+        nombres = registrar_gasto.obtener_nombres_usuarios()
+        return GastoResponse.desde_entidad(
+            actualizado,
+            creado_por_nombre=_resolver_nombre_autor(actualizado, nombres),
+        )
 
     @router.delete("/{gasto_id}", status_code=204, response_class=Response)
     def eliminar_gasto(

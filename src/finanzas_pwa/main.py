@@ -155,6 +155,7 @@ def crear_app_desde_entorno(
         registrar_gasto=RegistrarGasto(
             gasto_repo=gasto_repo,
             etiqueta_repo=etiqueta_repo,
+            usuario_repo=usuario_repo,
             reloj_utc=reloj_utc,
         ),
         consultar_analitica=ConsultarAnalitica(

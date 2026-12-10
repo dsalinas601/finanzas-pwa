@@ -78,6 +78,11 @@ ESPECIFICACIONES_FIELD_RECURSOS: dict[str, FieldParams] = {
         strict=True,
         description="Marca explícita de gasto hormiga independiente de categoría/etiquetas.",
     ),
+    "es_fijo": construir_parametros_field(
+        default=False,
+        strict=True,
+        description="Marca explícita de gasto fijo recurrente (arriendo, servicios, etc.).",
+    ),
     "notas": construir_parametros_field(
         default=None,
         max_length=MAX_LONGITUD_NOTAS,
@@ -103,6 +108,10 @@ ESPECIFICACIONES_FIELD_RECURSOS: dict[str, FieldParams] = {
         max_length=MAX_LONGITUD_NOMBRE_PLANTILLA,
         description="Nombre descriptivo de la plantilla rápida compartida.",
     ),
+    "creado_por_nombre": construir_parametros_field(
+        default=None,
+        description="Nombre visible del usuario que registró originalmente el gasto.",
+    ),
 }
 
 
@@ -112,6 +121,13 @@ def _validar_entero_no_booleano(valor: object, *, permitir_none: bool) -> object
         return None
     if isinstance(valor, bool):
         raise ValueError("El monto en COP debe ser un número entero.")
+    return valor
+
+
+def _validar_booleano_estricto(valor: object) -> bool:
+    """Rechaza cualquier valor que no sea estrictamente booleano en payloads JSON."""
+    if not isinstance(valor, bool):
+        raise ValueError("El valor debe ser booleano (true o false).")
     return valor
 
 
@@ -230,11 +246,22 @@ class GastoRequest(BaseModel):
         strict=True,
         description="Marca explícita de gasto hormiga.",
     )
+    es_fijo: bool = Field(
+        default=False,
+        strict=True,
+        description="Marca explícita de gasto fijo recurrente.",
+    )
     notas: str | None = Field(
         default=None,
         max_length=MAX_LONGITUD_NOTAS,
         description="Notas opcionales del gasto (máximo 500 caracteres).",
     )
+
+    @field_validator("es_fijo", mode=MODO_VALIDATOR_BEFORE, check_fields=True)
+    @classmethod
+    def validar_es_fijo_booleano(cls, valor: object) -> bool:
+        """Exige que es_fijo sea estrictamente booleano."""
+        return _validar_booleano_estricto(valor)
 
     @field_validator("monto_cop", mode=MODO_VALIDATOR_BEFORE, check_fields=True)
     @classmethod
@@ -269,6 +296,7 @@ class GastoRequest(BaseModel):
             metodo_pago=self.metodo_pago,
             etiquetas=tuple(self.etiquetas),
             es_hormiga=self.es_hormiga,
+            es_fijo=self.es_fijo,
             notas=self.notas,
         )
 
@@ -296,11 +324,16 @@ class GastoResponse(BaseModel):
     pagado_por: Pagador = Field(description="Pagador cerrado del gasto.")
     metodo_pago: MetodoPago = Field(description="Método de pago cerrado del gasto.")
     es_hormiga: bool = Field(description="Marca booleana de gasto hormiga.")
+    es_fijo: bool = Field(default=False, description="Marca booleana de gasto fijo.")
     notas: str | None = Field(default=None, description="Notas opcionales del gasto.")
     creado_por_id: int | None = Field(
         default=None,
         ge=1,
         description="Identificador del usuario que registró originalmente el gasto.",
+    )
+    creado_por_nombre: str | None = Field(
+        default=None,
+        description="Nombre visible del usuario que registró originalmente el gasto.",
     )
     actualizado_por_id: int | None = Field(
         default=None,
@@ -317,7 +350,12 @@ class GastoResponse(BaseModel):
     )
 
     @classmethod
-    def desde_entidad(cls, gasto: Gasto) -> Self:
+    def desde_entidad(
+        cls,
+        gasto: Gasto,
+        *,
+        creado_por_nombre: str | None = None,
+    ) -> Self:
         """Proyecta una entidad Gasto del dominio hacia la respuesta HTTP."""
         if gasto.id is None:
             raise ValueError("La entidad Gasto debe tener 'id' asignado para serializarse.")
@@ -332,8 +370,10 @@ class GastoResponse(BaseModel):
             pagado_por=gasto.pagado_por,
             metodo_pago=gasto.metodo_pago,
             es_hormiga=gasto.es_hormiga,
+            es_fijo=gasto.es_fijo,
             notas=gasto.notas,
             creado_por_id=gasto.creado_por_id,
+            creado_por_nombre=creado_por_nombre,
             actualizado_por_id=gasto.actualizado_por_id,
             created_at=gasto.created_at,
             updated_at=gasto.updated_at,
@@ -458,6 +498,17 @@ class PlantillaRequest(BaseModel):
         strict=True,
         description="Marca booleana sugerida de gasto hormiga.",
     )
+    es_fijo: bool = Field(
+        default=False,
+        strict=True,
+        description="Marca booleana sugerida de gasto fijo.",
+    )
+
+    @field_validator("es_fijo", mode=MODO_VALIDATOR_BEFORE, check_fields=True)
+    @classmethod
+    def validar_es_fijo_booleano(cls, valor: object) -> bool:
+        """Exige que es_fijo sea estrictamente booleano."""
+        return _validar_booleano_estricto(valor)
 
     @field_validator("monto_sugerido_cop", mode=MODO_VALIDATOR_BEFORE, check_fields=True)
     @classmethod
@@ -484,6 +535,7 @@ class PlantillaRequest(BaseModel):
             metodo_pago=self.metodo_pago,
             etiquetas=tuple(self.etiquetas),
             es_hormiga=self.es_hormiga,
+            es_fijo=self.es_fijo,
         )
 
 
@@ -509,6 +561,7 @@ class PlantillaResponse(BaseModel):
     beneficiario: Beneficiario = Field(description="Beneficiario cerrado sugerido.")
     metodo_pago: MetodoPago = Field(description="Método de pago cerrado sugerido.")
     es_hormiga: bool = Field(description="Marca booleana sugerida de gasto hormiga.")
+    es_fijo: bool = Field(default=False, description="Marca booleana sugerida de gasto fijo.")
 
     @classmethod
     def desde_entidad(cls, plantilla: PlantillaRapida) -> Self:
@@ -526,4 +579,5 @@ class PlantillaResponse(BaseModel):
             beneficiario=plantilla.beneficiario,
             metodo_pago=plantilla.metodo_pago,
             es_hormiga=plantilla.es_hormiga,
+            es_fijo=plantilla.es_fijo,
         )

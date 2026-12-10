@@ -99,6 +99,7 @@ def _renderizar_front_matter(
             f"{_formatear_valor_yaml(filtro.metodo_pago.value if filtro.metodo_pago else None)}"
         ),
         f"  es_hormiga: {_formatear_valor_yaml(filtro.es_hormiga)}",
+        f"  es_fijo: {_formatear_valor_yaml(filtro.es_fijo)}",
         f"total_registros: {total_registros}",
         "---",
     ]
@@ -145,6 +146,10 @@ def _renderizar_contexto_y_diccionario() -> list[str]:
             "- `es_hormiga`: indicador booleano (`true`/`false`) para gasto pequeño recurrente "
             "marcado manualmente de forma independiente a la categoría y a las etiquetas."
         ),
+        (
+            "- `es_fijo`: indicador booleano (`true`/`false`) para distinguir compromisos "
+            "fijos recurrentes (arriendo, servicios, colegio) de gastos variables."
+        ),
         "- `notas`: observaciones opcionales adicionales del gasto.",
         "- `creado_por_id` / `actualizado_por_id`: trazabilidad de usuario creador y editor.",
         "- `created_at` / `updated_at`: marcas temporales de auditoría en UTC ISO-8601.",
@@ -162,6 +167,7 @@ def _renderizar_resumen_general(resumen: ResumenAnalitico) -> list[str]:
             f"| Periodo analizado | {resumen.periodo_desde.isoformat()} a "
             f"{resumen.periodo_hasta.isoformat()} ({resumen.dias_periodo} días) |"
         ),
+        f"| Días transcurridos | {resumen.dias_transcurridos} |",
         f"| Total general (COP) | {resumen.total_cop} |",
         f"| Conteo de movimientos | {resumen.conteo} |",
         f"| Ticket promedio (COP) | {resumen.ticket_promedio_cop:.2f} |",
@@ -169,6 +175,10 @@ def _renderizar_resumen_general(resumen: ResumenAnalitico) -> list[str]:
         f"| Total gastos hormiga (COP) | {resumen.total_hormiga_cop} |",
         f"| Conteo gastos hormiga | {resumen.conteo_hormiga} |",
         f"| Porcentaje gastos hormiga | {resumen.porcentaje_hormiga:.2f}% |",
+        f"| Total gastos fijos (COP) | {resumen.total_fijo_cop} |",
+        f"| Conteo gastos fijos | {resumen.conteo_fijo} |",
+        f"| Porcentaje gastos fijos | {resumen.porcentaje_fijo:.2f}% |",
+        f"| Total gastos variables (COP) | {resumen.total_variable_cop} |",
     ]
 
 
@@ -381,11 +391,11 @@ def _renderizar_detalle_movimientos(gastos: Sequence[Gasto]) -> list[str]:
         [
             (
                 "| id | fecha | descripcion | monto_cop | categoria | etiquetas | "
-                "beneficiario | pagado_por | metodo_pago | es_hormiga | notas | "
+                "beneficiario | pagado_por | metodo_pago | es_hormiga | es_fijo | notas | "
                 "creado_por_id | actualizado_por_id | created_at | updated_at |"
             ),
             (
-                "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | "
+                "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | "
                 "---: | ---: | --- | --- |"
             ),
         ]
@@ -402,6 +412,7 @@ def _renderizar_detalle_movimientos(gastos: Sequence[Gasto]) -> list[str]:
             _escapar_celda_markdown(gasto.pagado_por.value),
             _escapar_celda_markdown(gasto.metodo_pago.value),
             "true" if gasto.es_hormiga else "false",
+            "true" if gasto.es_fijo else "false",
             "" if gasto.notas is None else _escapar_celda_markdown(gasto.notas),
             "" if gasto.creado_por_id is None else str(gasto.creado_por_id),
             "" if gasto.actualizado_por_id is None else str(gasto.actualizado_por_id),

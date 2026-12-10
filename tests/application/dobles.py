@@ -223,6 +223,7 @@ class InMemoryGastoRepository:
             metodo_pago=gasto.metodo_pago,
             etiquetas=slugs,
             es_hormiga=gasto.es_hormiga,
+            es_fijo=gasto.es_fijo,
             notas=gasto.notas,
             creado_por_id=gasto.creado_por_id,
             actualizado_por_id=gasto.actualizado_por_id,
@@ -252,6 +253,7 @@ class InMemoryGastoRepository:
             metodo_pago=gasto.metodo_pago,
             etiquetas=slugs,
             es_hormiga=gasto.es_hormiga,
+            es_fijo=gasto.es_fijo,
             notas=gasto.notas,
             creado_por_id=existente.creado_por_id,
             actualizado_por_id=gasto.actualizado_por_id,
@@ -291,6 +293,8 @@ class InMemoryGastoRepository:
                 if filtro.metodo_pago is not None and gasto.metodo_pago is not filtro.metodo_pago:
                     continue
                 if filtro.es_hormiga is not None and gasto.es_hormiga is not filtro.es_hormiga:
+                    continue
+                if filtro.es_fijo is not None and gasto.es_fijo is not filtro.es_fijo:
                     continue
                 if slug_filtro is not None and slug_filtro not in gasto.etiquetas:
                     continue
@@ -349,6 +353,7 @@ class InMemoryPlantillaRepository:
             metodo_pago=plantilla.metodo_pago,
             etiquetas=slugs,
             es_hormiga=plantilla.es_hormiga,
+            es_fijo=plantilla.es_fijo,
         )
         self._plantillas[nuevo_id] = creada
         return creada
@@ -378,6 +383,7 @@ class InMemoryPlantillaRepository:
             metodo_pago=plantilla.metodo_pago,
             etiquetas=slugs,
             es_hormiga=plantilla.es_hormiga,
+            es_fijo=plantilla.es_fijo,
         )
         self._plantillas[plantilla.id] = actualizada
         return actualizada

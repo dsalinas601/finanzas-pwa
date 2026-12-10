@@ -26,6 +26,7 @@ class DatosPlantilla:
     metodo_pago: MetodoPago
     etiquetas: Sequence[str] = ()
     es_hormiga: bool = False
+    es_fijo: bool = False
 
 
 class GestionarPlantillas:
@@ -64,6 +65,7 @@ class GestionarPlantillas:
             metodo_pago=datos.metodo_pago,
             etiquetas=tuple(datos.etiquetas),
             es_hormiga=datos.es_hormiga,
+            es_fijo=datos.es_fijo,
         )
         resolver_etiquetas_idempotente(
             datos.etiquetas,
@@ -91,6 +93,7 @@ class GestionarPlantillas:
             metodo_pago=datos.metodo_pago,
             etiquetas=tuple(datos.etiquetas),
             es_hormiga=datos.es_hormiga,
+            es_fijo=datos.es_fijo,
         )
         resolver_etiquetas_idempotente(
             datos.etiquetas,

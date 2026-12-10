@@ -35,8 +35,10 @@ from finanzas_pwa.presentation.esquemas_analitica import (
     ESPECIFICACIONES_FIELD_ANALITICA,
     DesgloseItemResponse,
     GastoRecurrenteItemResponse,
+    PuntoDiarioAcumuladoResponse,
     ResumenAnaliticoResponse,
     SerieMensualItemResponse,
+    TendenciaCategoriaItemResponse,
     TopHormigaItemResponse,
 )
 from finanzas_pwa.presentation.esquemas_recursos import (
@@ -123,6 +125,7 @@ __all__: tuple[str, ...] = (
     "NOMBRE_COOKIE_SESION",
     "PlantillaRequest",
     "PlantillaResponse",
+    "PuntoDiarioAcumuladoResponse",
     "RUTAS_API_PUBLICAS",
     "ResponseParams",
     "ResumenAnaliticoResponse",
@@ -130,6 +133,7 @@ __all__: tuple[str, ...] = (
     "SEGUNDOS_POR_DIA",
     "SerieMensualItemResponse",
     "ServiciosAplicacion",
+    "TendenciaCategoriaItemResponse",
     "TopHormigaItemResponse",
     "UsuarioResponse",
     "construir_parametros_fastapi",

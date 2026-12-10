@@ -608,6 +608,7 @@ def test_crud_compartido_plantillas_y_validaciones_422_9(tmp_path: Path) -> None
             "beneficiario": "Daniel",
             "metodo_pago": "Efectivo",
             "es_hormiga": True,
+            "es_fijo": False,
         }
 
         # Plantilla sin monto sugerido (None)
@@ -703,3 +704,258 @@ def test_crud_compartido_plantillas_y_validaciones_422_9(tmp_path: Path) -> None
                 error_esperado="error_validacion",
                 campo_esperado=campo,
             )
+
+
+def test_listar_gastos_filtro_metodo_pago_credito_13(tmp_path: Path) -> None:
+    """GET /api/gastos?metodo_pago=Crédito filtra exactamente por método de pago (#13)."""
+    ruta_db = tmp_path / "finanzas.db"
+    _crear_usuarios_hogar(ruta_db)
+    reloj = RelojFijoUtc(datetime(2026, 12, 7, 15, 0, 0, tzinfo=UTC))
+    app = crear_app_desde_entorno(
+        {"SECRET_KEY": SECRET_KEY_VALIDA, "DATABASE_PATH": str(ruta_db)},
+        reloj_utc=reloj,
+        stream_logs=io.StringIO(),
+    )
+
+    with TestClient(app) as client_daniel, TestClient(app) as client_lina:
+        _autenticar(client_daniel, "daniel", "clave-daniel-2026")
+        _autenticar(client_lina, "lina", "clave-lina-2026")
+
+        gastos_semilla = [
+            ("Efectivo", "Café tienda", 7000),
+            ("Crédito", "Mercado quincenal", 240000),
+            ("Débito", "Pasaje bus", 3500),
+            ("Crédito", "Suscripción nube", 45000),
+            ("Transferencia", "Arriendo hogar", 1200000),
+        ]
+        ids_credito: list[int] = []
+        for metodo, descripcion, monto in gastos_semilla:
+            resp = client_daniel.post(
+                "/api/gastos",
+                json={
+                    "fecha": "2026-12-07",
+                    "descripcion": descripcion,
+                    "monto_cop": monto,
+                    "categoria": "Hogar",
+                    "etiquetas": [],
+                    "beneficiario": "Hogar",
+                    "pagado_por": "Compartido",
+                    "metodo_pago": metodo,
+                    "es_hormiga": False,
+                },
+            )
+            assert resp.status_code == 201, resp.text
+            if metodo == "Crédito":
+                ids_credito.append(resp.json()["id"])
+
+        resp_credito = client_lina.get("/api/gastos", params={"metodo_pago": "Crédito"})
+        assert resp_credito.status_code == 200
+        filtrados = resp_credito.json()
+        assert len(filtrados) == 2
+        assert {item["id"] for item in filtrados} == set(ids_credito)
+        assert all(item["metodo_pago"] == "Crédito" for item in filtrados)
+
+
+def test_gastos_y_plantillas_es_fijo_filtro_y_validacion_422_20(tmp_path: Path) -> None:
+    """Endpoints /api/gastos y /api/plantillas aceptan, filtran y validan es_fijo (#20)."""
+    ruta_db = tmp_path / "finanzas.db"
+    _crear_usuarios_hogar(ruta_db)
+    reloj = RelojFijoUtc(datetime(2026, 12, 7, 15, 0, 0, tzinfo=UTC))
+    app = crear_app_desde_entorno(
+        {"SECRET_KEY": SECRET_KEY_VALIDA, "DATABASE_PATH": str(ruta_db)},
+        reloj_utc=reloj,
+        stream_logs=io.StringIO(),
+    )
+
+    with TestClient(app) as client_daniel, TestClient(app) as client_lina:
+        _autenticar(client_daniel, "daniel", "clave-daniel-2026")
+        _autenticar(client_lina, "lina", "clave-lina-2026")
+
+        resp_fijo = client_daniel.post(
+            "/api/gastos",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Arriendo hogar",
+                "monto_cop": 1_800_000,
+                "categoria": "Hogar",
+                "etiquetas": [],
+                "beneficiario": "Hogar",
+                "pagado_por": "Compartido",
+                "metodo_pago": "Transferencia",
+                "es_hormiga": False,
+                "es_fijo": True,
+            },
+        )
+        assert resp_fijo.status_code == 201
+        assert resp_fijo.json()["es_fijo"] is True
+        id_fijo = resp_fijo.json()["id"]
+
+        resp_var = client_lina.post(
+            "/api/gastos",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Café",
+                "monto_cop": 10_000,
+                "categoria": "Alimentación",
+                "etiquetas": [],
+                "beneficiario": "Lina",
+                "pagado_por": "Lina",
+                "metodo_pago": "Efectivo",
+            },
+        )
+        assert resp_var.status_code == 201
+        assert resp_var.json()["es_fijo"] is False
+        id_var = resp_var.json()["id"]
+
+        solo_fijos = client_lina.get("/api/gastos", params={"es_fijo": "true"})
+        assert solo_fijos.status_code == 200
+        assert [g["id"] for g in solo_fijos.json()] == [id_fijo]
+
+        solo_vars = client_daniel.get("/api/gastos", params={"es_fijo": "false"})
+        assert solo_vars.status_code == 200
+        assert [g["id"] for g in solo_vars.json()] == [id_var]
+
+        resp_422_gasto = client_daniel.post(
+            "/api/gastos",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Inválido",
+                "monto_cop": 10_000,
+                "categoria": "Hogar",
+                "beneficiario": "Hogar",
+                "pagado_por": "Compartido",
+                "metodo_pago": "Efectivo",
+                "es_fijo": "si",
+            },
+        )
+        assert resp_422_gasto.status_code == 422
+        _verificar_error_unico(
+            resp_422_gasto.json(),
+            error_esperado="error_validacion",
+            campo_esperado="es_fijo",
+        )
+
+        resp_pl = client_daniel.post(
+            "/api/plantillas",
+            json={
+                "nombre": "Colegio",
+                "monto_sugerido_cop": 700_000,
+                "categoria": "Educación",
+                "beneficiario": "Liam",
+                "metodo_pago": "Transferencia",
+                "es_hormiga": False,
+                "es_fijo": True,
+            },
+        )
+        assert resp_pl.status_code == 201
+        assert resp_pl.json()["es_fijo"] is True
+        pl_id = resp_pl.json()["id"]
+
+        resp_pl_put = client_lina.put(
+            f"/api/plantillas/{pl_id}",
+            json={
+                "nombre": "Colegio",
+                "monto_sugerido_cop": 700_000,
+                "categoria": "Educación",
+                "beneficiario": "Liam",
+                "metodo_pago": "Transferencia",
+                "es_hormiga": False,
+                "es_fijo": False,
+            },
+        )
+        assert resp_pl_put.status_code == 200
+        assert resp_pl_put.json()["es_fijo"] is False
+
+        resp_422_pl = client_daniel.post(
+            "/api/plantillas",
+            json={
+                "nombre": "Colegio",
+                "monto_sugerido_cop": 700_000,
+                "categoria": "Educación",
+                "beneficiario": "Liam",
+                "metodo_pago": "Transferencia",
+                "es_fijo": 1,
+            },
+        )
+        assert resp_422_pl.status_code == 422
+        _verificar_error_unico(
+            resp_422_pl.json(),
+            error_esperado="error_validacion",
+            campo_esperado="es_fijo",
+        )
+
+
+def test_api_gastos_incluye_creado_por_nombre_21(tmp_path: Path) -> None:
+    """GET/POST/PUT /api/gastos exponen creado_por_nombre del usuario creador (#21)."""
+    ruta_db = tmp_path / "finanzas.db"
+    _crear_usuarios_hogar(ruta_db)
+    reloj = RelojFijoUtc(datetime(2026, 12, 7, 15, 0, 0, tzinfo=UTC))
+    app = crear_app_desde_entorno(
+        {"SECRET_KEY": SECRET_KEY_VALIDA, "DATABASE_PATH": str(ruta_db)},
+        reloj_utc=reloj,
+        stream_logs=io.StringIO(),
+    )
+
+    with TestClient(app) as client_daniel, TestClient(app) as client_lina:
+        _autenticar(client_daniel, "daniel", "clave-daniel-2026")
+        _autenticar(client_lina, "lina", "clave-lina-2026")
+
+        resp_d = client_daniel.post(
+            "/api/gastos",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Café Daniel",
+                "monto_cop": 10_000,
+                "categoria": "Alimentación",
+                "beneficiario": "Daniel",
+                "pagado_por": "Compartido",
+                "metodo_pago": "Efectivo",
+            },
+        )
+        assert resp_d.status_code == 201
+        assert resp_d.json()["creado_por_nombre"] == "Daniel"
+        gasto_daniel_id = resp_d.json()["id"]
+
+        resp_l = client_lina.post(
+            "/api/gastos",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Taxi Lina",
+                "monto_cop": 22_000,
+                "categoria": "Transporte",
+                "beneficiario": "Lina",
+                "pagado_por": "Lina",
+                "metodo_pago": "Transferencia",
+            },
+        )
+        assert resp_l.status_code == 201
+        assert resp_l.json()["creado_por_nombre"] == "Lina"
+        gasto_lina_id = resp_l.json()["id"]
+
+        # Lina edita gasto de Daniel -> creado_por_nombre sigue siendo "Daniel"
+        resp_put = client_lina.put(
+            f"/api/gastos/{gasto_daniel_id}",
+            json={
+                "fecha": "2026-12-07",
+                "descripcion": "Café Daniel editado",
+                "monto_cop": 12_000,
+                "categoria": "Alimentación",
+                "beneficiario": "Daniel",
+                "pagado_por": "Compartido",
+                "metodo_pago": "Efectivo",
+            },
+        )
+        assert resp_put.status_code == 200
+        assert resp_put.json()["creado_por_nombre"] == "Daniel"
+
+        # GET /api/gastos/{id}
+        resp_uno = client_lina.get(f"/api/gastos/{gasto_daniel_id}")
+        assert resp_uno.status_code == 200
+        assert resp_uno.json()["creado_por_nombre"] == "Daniel"
+
+        # GET /api/gastos
+        resp_lista = client_daniel.get("/api/gastos")
+        assert resp_lista.status_code == 200
+        por_id = {g["id"]: g["creado_por_nombre"] for g in resp_lista.json()}
+        assert por_id[gasto_daniel_id] == "Daniel"
+        assert por_id[gasto_lina_id] == "Lina"

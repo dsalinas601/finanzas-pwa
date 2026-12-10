@@ -223,3 +223,34 @@ def test_gestionar_plantillas_crud_compartido_validacion_y_slugs_5() -> None:
         )
     with pytest.raises(NoEncontradoError):
         gestion_plantillas.eliminar(1)
+
+
+def test_gestionar_plantillas_es_fijo_20() -> None:
+    """GestionarPlantillas crea y actualiza plantillas rápidas con es_fijo (#20)."""
+    _, gestion_plantillas, _, _ = _crear_entorno()
+
+    creada = gestion_plantillas.crear(
+        DatosPlantilla(
+            nombre="Arriendo mensual",
+            monto_sugerido_cop=1_800_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=True,
+        )
+    )
+    assert creada.id == 1
+    assert creada.es_fijo is True
+
+    actualizada = gestion_plantillas.actualizar(
+        1,
+        DatosPlantilla(
+            nombre="Arriendo mensual",
+            monto_sugerido_cop=1_850_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            metodo_pago=MetodoPago.TRANSFERENCIA,
+            es_fijo=False,
+        ),
+    )
+    assert actualizada.es_fijo is False

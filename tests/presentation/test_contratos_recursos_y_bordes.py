@@ -35,7 +35,10 @@ from finanzas_pwa.presentation import (
     construir_parametros_router,
 )
 from finanzas_pwa.presentation.errores import _traducir_error_validacion
-from finanzas_pwa.presentation.rutas_recursos import _requerir_usuario_id
+from finanzas_pwa.presentation.rutas_recursos import (
+    _requerir_usuario_id,
+    _resolver_nombre_autor,
+)
 
 RAIZ_PRESENTATION = Path(__file__).resolve().parents[2] / "src" / "finanzas_pwa" / "presentation"
 
@@ -198,3 +201,97 @@ def test_bordes_esquemas_recursos_errores_y_helpers_9() -> None:
     assert "YYYY-MM-DD" in _traducir_error_validacion(
         {"type": "date_from_datetime_parsing", "msg": "Date"}, "fecha"
     )
+
+
+def test_contract_y_bordes_es_fijo_recursos_20() -> None:
+    """Valida contrato Field/validator de es_fijo y rechazo 422 ante no booleanos (#20)."""
+    assert "es_fijo" in ESPECIFICACIONES_FIELD_RECURSOS
+
+    for invalido in ("si", 1, 0, None):
+        with pytest.raises(pydantic.ValidationError):
+            GastoRequest(
+                fecha=date(2026, 12, 7),
+                descripcion="Arriendo",
+                monto_cop=100000,
+                categoria=Categoria.HOGAR,
+                beneficiario=Beneficiario.HOGAR,
+                pagado_por=Pagador.COMPARTIDO,
+                metodo_pago=MetodoPago.TRANSFERENCIA,
+                es_fijo=invalido,  # type: ignore[arg-type]
+            )
+        with pytest.raises(pydantic.ValidationError):
+            PlantillaRequest(
+                nombre="Arriendo",
+                monto_sugerido_cop=100000,
+                categoria=Categoria.HOGAR,
+                beneficiario=Beneficiario.HOGAR,
+                metodo_pago=MetodoPago.TRANSFERENCIA,
+                es_fijo=invalido,  # type: ignore[arg-type]
+            )
+
+    gasto = Gasto(
+        id=10,
+        fecha=date(2026, 12, 7),
+        descripcion="Arriendo",
+        monto_cop=100000,
+        categoria=Categoria.HOGAR,
+        beneficiario=Beneficiario.HOGAR,
+        pagado_por=Pagador.COMPARTIDO,
+        metodo_pago=MetodoPago.TRANSFERENCIA,
+        es_fijo=True,
+    )
+    assert GastoResponse.desde_entidad(gasto).es_fijo is True
+
+    plantilla = PlantillaRapida(
+        id=10,
+        nombre="Arriendo",
+        monto_sugerido_cop=100000,
+        categoria=Categoria.HOGAR,
+        beneficiario=Beneficiario.HOGAR,
+        metodo_pago=MetodoPago.TRANSFERENCIA,
+        es_fijo=True,
+    )
+    assert PlantillaResponse.desde_entidad(plantilla).es_fijo is True
+
+
+def test_contract_y_bordes_creado_por_nombre_gasto_response_21() -> None:
+    """Valida contrato Field de creado_por_nombre en GastoResponse y su default None (#21)."""
+    assert "creado_por_nombre" in ESPECIFICACIONES_FIELD_RECURSOS
+    gasto = Gasto(
+        id=15,
+        fecha=date(2026, 12, 7),
+        descripcion="Café",
+        monto_cop=12000,
+        categoria=Categoria.ALIMENTACION,
+        beneficiario=Beneficiario.DANIEL,
+        pagado_por=Pagador.COMPARTIDO,
+        metodo_pago=MetodoPago.EFECTIVO,
+        creado_por_id=1,
+    )
+    resp_con_nombre = GastoResponse.desde_entidad(gasto, creado_por_nombre="Daniel")
+    assert resp_con_nombre.creado_por_nombre == "Daniel"
+
+    resp_sin_nombre = GastoResponse.desde_entidad(gasto)
+    assert resp_sin_nombre.creado_por_nombre is None
+
+    usuario_daniel = Usuario(
+        id=1,
+        username="daniel",
+        nombre_visible="Daniel",
+        password_hash="hash-valido",
+    )
+    gasto_sin_creador = Gasto(
+        id=16,
+        fecha=date(2026, 12, 7),
+        descripcion="Sin creador",
+        monto_cop=5000,
+        categoria=Categoria.OTROS,
+        beneficiario=Beneficiario.OTRO,
+        pagado_por=Pagador.COMPARTIDO,
+        metodo_pago=MetodoPago.EFECTIVO,
+        creado_por_id=None,
+    )
+    assert _resolver_nombre_autor(gasto_sin_creador, {1: "Daniel"}) is None
+    assert _resolver_nombre_autor(gasto, {1: "Daniel"}) == "Daniel"
+    assert _resolver_nombre_autor(gasto, {}, usuario_daniel) == "Daniel"
+    assert _resolver_nombre_autor(gasto, {2: "Lina"}, None) is None

@@ -30,6 +30,7 @@ class FiltroGastos:
     pagado_por: Pagador | None = None
     metodo_pago: MetodoPago | None = None
     es_hormiga: bool | None = None
+    es_fijo: bool | None = None
 
 
 class GastoRepositoryPort(Protocol):

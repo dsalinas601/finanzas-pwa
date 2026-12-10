@@ -9,8 +9,10 @@ from finanzas_pwa.domain import (
     MAX_LONGITUD_DESCRIPCION,
     DesgloseItem,
     GastoRecurrenteItem,
+    PuntoDiarioAcumulado,
     ResumenAnalitico,
     SerieMensualItem,
+    TendenciaCategoriaItem,
     TopHormigaItem,
 )
 from finanzas_pwa.presentation.esquemas import (
@@ -63,6 +65,10 @@ ESPECIFICACIONES_FIELD_ANALITICA: dict[str, FieldParams] = {
         ge=1,
         description="Cantidad inclusiva de días calendario cubiertos por el periodo.",
     ),
+    "dias_transcurridos": construir_parametros_field(
+        ge=0,
+        description="Cantidad de días transcurridos del periodo hasta la fecha de referencia.",
+    ),
     "porcentaje_hormiga": construir_parametros_field(
         ge=0,
         le=100,
@@ -70,6 +76,96 @@ ESPECIFICACIONES_FIELD_ANALITICA: dict[str, FieldParams] = {
     ),
     "periodo_fecha": construir_parametros_field(
         description="Fecha límite del periodo analizado en zona horaria America/Bogota.",
+    ),
+    "proyeccion_cierre_cop": construir_parametros_field(
+        default=None,
+        ge=0,
+        description="Proyección lineal de cierre del mes calendario en curso en COP, o null.",
+    ),
+    "total_periodo_anterior_cop": construir_parametros_field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP durante el periodo anterior equivalente.",
+    ),
+    "total_anterior_misma_fecha_cop": construir_parametros_field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP del periodo anterior equivalente hasta el mismo corte.",
+    ),
+    "variacion_vs_anterior_pct": construir_parametros_field(
+        default=None,
+        description=(
+            "Variación porcentual frente al acumulado equivalente del periodo anterior, o null."
+        ),
+    ),
+    "dia_periodo": construir_parametros_field(
+        ge=1,
+        description="Número de día dentro del periodo analizado (1..N).",
+    ),
+    "fecha_punto": construir_parametros_field(
+        description="Fecha calendario del punto diario en formato YYYY-MM-DD.",
+    ),
+    "acumulado_actual_cop": construir_parametros_field(
+        default=None,
+        ge=0,
+        description="Gasto acumulado en COP del periodo actual hasta el día, o null si es futuro.",
+    ),
+    "acumulado_anterior_cop": construir_parametros_field(
+        ge=0,
+        description="Gasto acumulado en COP del periodo anterior equivalente hasta el día.",
+    ),
+    "serie_ultimos_6_meses": construir_parametros_field(
+        default_factory=list,
+        description="Serie fija de los últimos 6 meses calendario hasta el mes de periodo_hasta.",
+    ),
+    "serie_diaria_acumulada": construir_parametros_field(
+        default_factory=list,
+        description="Serie diaria acumulada comparativa del periodo actual vs periodo anterior.",
+    ),
+    "categoria_tendencia": construir_parametros_field(
+        min_length=1,
+        description="Nombre de la categoría analizada en el comparativo histórico.",
+    ),
+    "total_actual_cop": construir_parametros_field(
+        ge=0,
+        description="Total gastado en la categoría durante el periodo actual (COP).",
+    ),
+    "promedio_3m_cop": construir_parametros_field(
+        ge=0,
+        description="Promedio mensual en COP de los 3 meses calendario inmediatamente previos.",
+    ),
+    "tendencia_categorias": construir_parametros_field(
+        default_factory=list,
+        description="Comparativo por categoría del periodo actual vs promedio de 3 meses previos.",
+    ),
+    "gastos_recurrentes_90d": construir_parametros_field(
+        default_factory=list,
+        description="Descripciones normalizadas repetidas >= 3 veces en los últimos 90 días.",
+    ),
+    "total_fijo_cop": construir_parametros_field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP de los gastos marcados como fijos.",
+    ),
+    "conteo_fijo": construir_parametros_field(
+        default=0,
+        ge=0,
+        description="Cantidad de gastos marcados como fijos en el periodo.",
+    ),
+    "porcentaje_fijo": construir_parametros_field(
+        default=0.0,
+        ge=0,
+        le=100,
+        description="Porcentaje de gastos fijos sobre el total del periodo (0..100).",
+    ),
+    "total_variable_cop": construir_parametros_field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP de los gastos variables (no fijos).",
+    ),
+    "por_dia_semana": construir_parametros_field(
+        default_factory=list,
+        description="Desglose ordenado de Lunes a Domingo según día de la semana.",
     ),
 }
 
@@ -138,6 +234,16 @@ class SerieMensualItemResponse(BaseModel):
         default=None,
         description="Variación porcentual frente al mes anterior o null si no aplica.",
     )
+    total_fijo_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total de gastos fijos en el mes (COP).",
+    )
+    total_variable_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total de gastos variables en el mes (COP).",
+    )
 
     @classmethod
     def desde_modelo(cls, item: SerieMensualItem) -> Self:
@@ -148,6 +254,41 @@ class SerieMensualItemResponse(BaseModel):
             conteo=item.conteo,
             total_hormiga_cop=item.total_hormiga_cop,
             variacion_pct=item.variacion_pct,
+            total_fijo_cop=item.total_fijo_cop,
+            total_variable_cop=item.total_variable_cop,
+        )
+
+
+class PuntoDiarioAcumuladoResponse(BaseModel):
+    """Punto diario comparativo de ritmo acumulado actual vs periodo anterior."""
+
+    model_config = CONFIG_HTTP_ESTRICTO
+
+    dia: int = Field(
+        ge=1,
+        description="Número de día dentro del periodo analizado (1..N).",
+    )
+    fecha: date = Field(
+        description="Fecha calendario del punto diario en formato YYYY-MM-DD.",
+    )
+    acumulado_actual_cop: int | None = Field(
+        default=None,
+        ge=0,
+        description="Gasto acumulado en COP del periodo actual hasta el día, o null si es futuro.",
+    )
+    acumulado_anterior_cop: int = Field(
+        ge=0,
+        description="Gasto acumulado en COP del periodo anterior equivalente hasta el día.",
+    )
+
+    @classmethod
+    def desde_modelo(cls, item: PuntoDiarioAcumulado) -> Self:
+        """Proyecta un PuntoDiarioAcumulado del dominio hacia la respuesta HTTP."""
+        return cls(
+            dia=item.dia,
+            fecha=item.fecha,
+            acumulado_actual_cop=item.acumulado_actual_cop,
+            acumulado_anterior_cop=item.acumulado_anterior_cop,
         )
 
 
@@ -214,6 +355,39 @@ class GastoRecurrenteItemResponse(BaseModel):
         )
 
 
+class TendenciaCategoriaItemResponse(BaseModel):
+    """Comparativo de gasto por categoría del periodo actual vs promedio de 3 meses previos."""
+
+    model_config = CONFIG_HTTP_ESTRICTO
+
+    categoria: str = Field(
+        min_length=1,
+        description="Nombre de la categoría analizada.",
+    )
+    total_actual_cop: int = Field(
+        ge=0,
+        description="Total gastado en la categoría durante el periodo actual (COP).",
+    )
+    promedio_3m_cop: float = Field(
+        ge=0,
+        description="Promedio mensual en COP de los 3 meses calendario inmediatamente previos.",
+    )
+    variacion_pct: float | None = Field(
+        default=None,
+        description="Variación porcentual frente al promedio de 3 meses previos, o null.",
+    )
+
+    @classmethod
+    def desde_modelo(cls, item: TendenciaCategoriaItem) -> Self:
+        """Proyecta un TendenciaCategoriaItem del dominio hacia la respuesta HTTP."""
+        return cls(
+            categoria=item.categoria,
+            total_actual_cop=item.total_actual_cop,
+            promedio_3m_cop=item.promedio_3m_cop,
+            variacion_pct=item.variacion_pct,
+        )
+
+
 class ResumenAnaliticoResponse(BaseModel):
     """Proyección HTTP completa del ResumenAnalitico calculado en dominio."""
 
@@ -229,6 +403,10 @@ class ResumenAnaliticoResponse(BaseModel):
         ge=1,
         description="Cantidad inclusiva de días del periodo analizado.",
     )
+    dias_transcurridos: int = Field(
+        ge=0,
+        description="Cantidad de días transcurridos del periodo hasta la fecha de referencia.",
+    )
     total_cop: int = Field(
         ge=0,
         description="Total acumulado en COP de los gastos filtrados.",
@@ -243,7 +421,7 @@ class ResumenAnaliticoResponse(BaseModel):
     )
     gasto_diario_promedio_cop: float = Field(
         ge=0,
-        description="Promedio diario en COP respecto a los días del periodo.",
+        description="Promedio diario en COP respecto a los días transcurridos del periodo.",
     )
     total_hormiga_cop: int = Field(
         ge=0,
@@ -285,6 +463,68 @@ class ResumenAnaliticoResponse(BaseModel):
     top_gastos_individuales: list[GastoResponse] = Field(
         description="Top 10 gastos individuales más altos del periodo.",
     )
+    proyeccion_cierre_cop: int | None = Field(
+        default=None,
+        ge=0,
+        description="Proyección lineal de cierre del mes calendario en curso en COP, o null.",
+    )
+    total_periodo_anterior_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP durante el periodo anterior equivalente.",
+    )
+    total_anterior_misma_fecha_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP del periodo anterior equivalente hasta el mismo corte.",
+    )
+    variacion_vs_anterior_pct: float | None = Field(
+        default=None,
+        description=(
+            "Variación porcentual frente al acumulado equivalente del periodo anterior, o null."
+        ),
+    )
+    serie_ultimos_6_meses: list[SerieMensualItemResponse] = Field(
+        default_factory=list,
+        description="Serie fija de los últimos 6 meses calendario hasta el mes de periodo_hasta.",
+    )
+    serie_diaria_acumulada: list[PuntoDiarioAcumuladoResponse] = Field(
+        default_factory=list,
+        description="Serie diaria acumulada comparativa del periodo actual vs periodo anterior.",
+    )
+    tendencia_categorias: list[TendenciaCategoriaItemResponse] = Field(
+        default_factory=list,
+        description="Comparativo por categoría del periodo actual vs promedio de 3 meses previos.",
+    )
+    gastos_recurrentes_90d: list[GastoRecurrenteItemResponse] = Field(
+        default_factory=list,
+        description="Descripciones normalizadas repetidas >= 3 veces en los últimos 90 días.",
+    )
+    total_fijo_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP de los gastos marcados como fijos.",
+    )
+    conteo_fijo: int = Field(
+        default=0,
+        ge=0,
+        description="Cantidad de gastos marcados como fijos en el periodo.",
+    )
+    porcentaje_fijo: float = Field(
+        default=0.0,
+        ge=0,
+        le=100,
+        description="Porcentaje de gastos fijos respecto al total del periodo.",
+    )
+    total_variable_cop: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado en COP de los gastos variables (no fijos).",
+    )
+    por_dia_semana: list[DesgloseItemResponse] = Field(
+        default_factory=list,
+        description="Desglose ordenado de Lunes a Domingo según día de la semana.",
+    )
 
     @classmethod
     def desde_modelo(cls, resumen: ResumenAnalitico) -> Self:
@@ -293,6 +533,7 @@ class ResumenAnaliticoResponse(BaseModel):
             periodo_desde=resumen.periodo_desde,
             periodo_hasta=resumen.periodo_hasta,
             dias_periodo=resumen.dias_periodo,
+            dias_transcurridos=resumen.dias_transcurridos,
             total_cop=resumen.total_cop,
             conteo=resumen.conteo,
             ticket_promedio_cop=resumen.ticket_promedio_cop,
@@ -315,4 +556,25 @@ class ResumenAnaliticoResponse(BaseModel):
             top_gastos_individuales=[
                 GastoResponse.desde_entidad(g) for g in resumen.top_gastos_individuales
             ],
+            proyeccion_cierre_cop=resumen.proyeccion_cierre_cop,
+            total_periodo_anterior_cop=resumen.total_periodo_anterior_cop,
+            total_anterior_misma_fecha_cop=resumen.total_anterior_misma_fecha_cop,
+            variacion_vs_anterior_pct=resumen.variacion_vs_anterior_pct,
+            serie_ultimos_6_meses=[
+                SerieMensualItemResponse.desde_modelo(i) for i in resumen.serie_ultimos_6_meses
+            ],
+            serie_diaria_acumulada=[
+                PuntoDiarioAcumuladoResponse.desde_modelo(i) for i in resumen.serie_diaria_acumulada
+            ],
+            tendencia_categorias=[
+                TendenciaCategoriaItemResponse.desde_modelo(i) for i in resumen.tendencia_categorias
+            ],
+            gastos_recurrentes_90d=[
+                GastoRecurrenteItemResponse.desde_modelo(i) for i in resumen.gastos_recurrentes_90d
+            ],
+            total_fijo_cop=resumen.total_fijo_cop,
+            conteo_fijo=resumen.conteo_fijo,
+            porcentaje_fijo=resumen.porcentaje_fijo,
+            total_variable_cop=resumen.total_variable_cop,
+            por_dia_semana=[DesgloseItemResponse.desde_modelo(i) for i in resumen.por_dia_semana],
         )
