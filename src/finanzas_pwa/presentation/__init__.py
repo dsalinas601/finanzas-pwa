@@ -41,6 +41,12 @@ from finanzas_pwa.presentation.esquemas_analitica import (
     TendenciaCategoriaItemResponse,
     TopHormigaItemResponse,
 )
+from finanzas_pwa.presentation.esquemas_presupuestos import (
+    ESPECIFICACIONES_FIELD_PRESUPUESTOS,
+    EstadoPresupuestoResponse,
+    PresupuestoRequest,
+    RepetirPresupuestoRequest,
+)
 from finanzas_pwa.presentation.esquemas_recursos import (
     ESPECIFICACION_VALIDATOR_BEFORE,
     ESPECIFICACIONES_FIELD_RECURSOS,
@@ -65,6 +71,7 @@ from finanzas_pwa.presentation.rutas_nucleo import (
     crear_router_auth,
     crear_router_health,
 )
+from finanzas_pwa.presentation.rutas_presupuestos import crear_router_presupuestos
 from finanzas_pwa.presentation.rutas_pwa import (
     DIRECTORIO_STATIC,
     MEDIA_TYPES_STATIC,
@@ -102,11 +109,13 @@ __all__: tuple[str, ...] = (
     "DesgloseItemResponse",
     "ESPECIFICACIONES_FIELD_ANALITICA",
     "ESPECIFICACIONES_FIELD_NUCLEO",
+    "ESPECIFICACIONES_FIELD_PRESUPUESTOS",
     "ESPECIFICACIONES_FIELD_RECURSOS",
     "ESPECIFICACION_VALIDATOR_BEFORE",
     "ESPECIFICACION_VALIDATOR_NUCLEO",
     "EmitirEventoFn",
     "ErrorResponse",
+    "EstadoPresupuestoResponse",
     "EtiquetaActualizarRequest",
     "EtiquetaCrearRequest",
     "EtiquetaResponse",
@@ -125,8 +134,10 @@ __all__: tuple[str, ...] = (
     "NOMBRE_COOKIE_SESION",
     "PlantillaRequest",
     "PlantillaResponse",
+    "PresupuestoRequest",
     "PuntoDiarioAcumuladoResponse",
     "RUTAS_API_PUBLICAS",
+    "RepetirPresupuestoRequest",
     "ResponseParams",
     "ResumenAnaliticoResponse",
     "SAMESITE_COOKIE",
@@ -152,6 +163,7 @@ __all__: tuple[str, ...] = (
     "crear_router_gastos",
     "crear_router_health",
     "crear_router_plantillas",
+    "crear_router_presupuestos",
     "crear_router_pwa",
     "eliminar_cookie_sesion",
     "es_ruta_api_protegida",

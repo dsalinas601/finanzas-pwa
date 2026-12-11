@@ -12,6 +12,7 @@ from finanzas_pwa.application import (
     ExportarReporte,
     GestionarEtiquetas,
     GestionarPlantillas,
+    GestionarPresupuestos,
     RegistrarGasto,
 )
 from finanzas_pwa.presentation.constructores import (
@@ -30,6 +31,7 @@ from finanzas_pwa.presentation.rutas_nucleo import (
     crear_router_auth,
     crear_router_health,
 )
+from finanzas_pwa.presentation.rutas_presupuestos import crear_router_presupuestos
 from finanzas_pwa.presentation.rutas_pwa import crear_router_pwa
 from finanzas_pwa.presentation.rutas_recursos import (
     crear_router_catalogos,
@@ -53,6 +55,7 @@ class ServiciosAplicacion:
     exportar_reporte: ExportarReporte | None = None
     gestionar_etiquetas: GestionarEtiquetas | None = None
     gestionar_plantillas: GestionarPlantillas | None = None
+    gestionar_presupuestos: GestionarPresupuestos | None = None
     emitir_evento: EmitirEventoFn | None = None
 
 
@@ -116,6 +119,13 @@ def crear_app(
     if servicios.gestionar_plantillas is not None:
         app.include_router(
             crear_router_plantillas(gestionar_plantillas=servicios.gestionar_plantillas),
+        )
+    if servicios.gestionar_presupuestos is not None:
+        app.include_router(
+            crear_router_presupuestos(
+                gestionar_presupuestos=servicios.gestionar_presupuestos,
+                emitir_evento=servicios.emitir_evento,
+            ),
         )
     if servicios.consultar_analitica is not None:
         app.include_router(

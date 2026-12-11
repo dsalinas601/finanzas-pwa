@@ -25,6 +25,10 @@ def test_json_logger_emite_todos_los_eventos_permitidos_a_stdout_3(
             "gasto_creado",
             "gasto_editado",
             "gasto_eliminado",
+            "presupuesto_creado",
+            "presupuesto_editado",
+            "presupuesto_eliminado",
+            "presupuesto_repetido",
             "export_descargado",
             "backup_creado",
         }
@@ -40,7 +44,7 @@ def test_json_logger_emite_todos_los_eventos_permitidos_a_stdout_3(
         )
 
     lineas = capsys.readouterr().out.strip().splitlines()
-    assert len(lineas) == 9
+    assert len(lineas) == 13
 
     for linea, evento in zip(lineas, sorted(EVENTOS_PERMITIDOS), strict=True):
         registro = json.loads(linea)

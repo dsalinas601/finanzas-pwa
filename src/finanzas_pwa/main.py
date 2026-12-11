@@ -15,6 +15,7 @@ from finanzas_pwa.application import (
     ExportarReporte,
     GestionarEtiquetas,
     GestionarPlantillas,
+    GestionarPresupuestos,
     RegistrarGasto,
     RelojUtc,
 )
@@ -29,6 +30,7 @@ from finanzas_pwa.infrastructure import (
     SqliteEtiquetaRepository,
     SqliteGastoRepository,
     SqlitePlantillaRepository,
+    SqlitePresupuestoRepository,
     SqliteUsuarioRepository,
     inicializar_base_datos,
 )
@@ -116,6 +118,7 @@ def crear_app_desde_entorno(
     gasto_repo = SqliteGastoRepository(config.database_path)
     etiqueta_repo = SqliteEtiquetaRepository(config.database_path)
     plantilla_repo = SqlitePlantillaRepository(config.database_path)
+    presupuesto_repo = SqlitePresupuestoRepository(config.database_path)
 
     password_hasher = Argon2PasswordHasher()
     session_tokens = SignedCookieSessionAdapter(
@@ -174,6 +177,12 @@ def crear_app_desde_entorno(
         gestionar_plantillas=GestionarPlantillas(
             plantilla_repo=plantilla_repo,
             etiqueta_repo=etiqueta_repo,
+        ),
+        gestionar_presupuestos=GestionarPresupuestos(
+            presupuesto_repo=presupuesto_repo,
+            gasto_repo=gasto_repo,
+            etiqueta_repo=etiqueta_repo,
+            reloj_utc=reloj_utc,
         ),
         emitir_evento=_emitir_evento,
     )

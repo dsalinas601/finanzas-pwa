@@ -242,3 +242,7 @@ class GestionarPresupuestos:
                 hasta=hasta,
             )
         )
+
+    def obtener_nombres_etiquetas(self) -> dict[str, str]:
+        """Retorna un mapa slug -> nombre_visible para proyectar etiquetas en presentación."""
+        return {etiqueta.slug: etiqueta.nombre_visible for etiqueta in self._etiqueta_repo.listar()}

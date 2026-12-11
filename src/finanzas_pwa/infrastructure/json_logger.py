@@ -15,6 +15,10 @@ EVENTOS_PERMITIDOS: frozenset[str] = frozenset(
         "gasto_creado",
         "gasto_editado",
         "gasto_eliminado",
+        "presupuesto_creado",
+        "presupuesto_editado",
+        "presupuesto_eliminado",
+        "presupuesto_repetido",
         "export_descargado",
         "backup_creado",
     }
