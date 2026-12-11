@@ -899,3 +899,116 @@ def test_analitica_expone_por_dia_semana_21(tmp_path: Path) -> None:
             "conteo": 0,
             "promedio_cop": 0.0,
         }
+
+
+def test_exportar_markdown_incluye_seccion_12_presupuestos_y_csv_intacto_26(
+    tmp_path: Path,
+) -> None:
+    """GET /api/exportar/markdown incluye sección 12 determinista cableada en main.py (#26)."""
+    ruta_db = tmp_path / "finanzas.db"
+    _crear_usuarios_hogar(ruta_db)
+    reloj = RelojFijoUtc(datetime(2026, 12, 7, 15, 0, 0, tzinfo=UTC))
+    app = crear_app_desde_entorno(
+        {"SECRET_KEY": SECRET_KEY_VALIDA, "DATABASE_PATH": str(ruta_db)},
+        reloj_utc=reloj,
+        stream_logs=io.StringIO(),
+    )
+
+    with TestClient(app) as client_daniel, TestClient(app) as client_lina:
+        _autenticar(client_daniel, "daniel", "clave-daniel-2026")
+        _autenticar(client_lina, "lina", "clave-lina-2026")
+        _registrar_gastos_escenario(client_daniel, client_lina)
+
+        # Gasto adicional de mercado en diciembre para cruzar con el de 2026-11-20 (300k)
+        assert (
+            client_daniel.post(
+                "/api/gastos",
+                json={
+                    "fecha": "2026-12-04",
+                    "descripcion": "Mercado complemento",
+                    "monto_cop": 150000,
+                    "categoria": "Alimentación",
+                    "etiquetas": ["mercado"],
+                    "beneficiario": "Hogar",
+                    "pagado_por": "Compartido",
+                    "metodo_pago": "Débito",
+                    "es_hormiga": False,
+                },
+            ).status_code
+            == 201
+        )
+
+        # Presupuestos: 2 intersectan diciembre (uno cruzando desde nov 15), 1 fuera (octubre)
+        for payload_p in (
+            {
+                "nombre": "Mercado nov-dic",
+                "etiqueta": "mercado",
+                "monto_cop": 500000,
+                "desde": "2026-11-15",
+                "hasta": "2026-12-15",
+            },
+            {
+                "nombre": "Café diciembre",
+                "etiqueta": "cafe",
+                "monto_cop": 25000,
+                "desde": "2026-12-01",
+                "hasta": "2026-12-31",
+            },
+            {
+                "nombre": "Servicios octubre",
+                "etiqueta": "servicios",
+                "monto_cop": 120000,
+                "desde": "2026-10-01",
+                "hasta": "2026-10-31",
+            },
+        ):
+            assert client_daniel.post("/api/presupuestos", json=payload_p).status_code == 201
+
+        resp_1 = client_daniel.get("/api/exportar/markdown", params={"rango_rapido": "mes_actual"})
+        resp_2 = client_daniel.get("/api/exportar/markdown", params={"rango_rapido": "mes_actual"})
+        assert resp_1.status_code == 200
+        assert resp_1.content == resp_2.content
+
+        texto = resp_1.content.decode("utf-8")
+        assert "## Detalle completo de movimientos" in texto
+        assert "## Presupuestos del periodo" in texto
+        assert texto.index("## Detalle completo de movimientos") < texto.index(
+            "## Presupuestos del periodo"
+        )
+        sec_pres = texto[texto.index("## Presupuestos del periodo") :]
+        # Mercado nov-dic suma 300k (2026-11-20) + 150k (2026-12-04) = 450k en ventana completa
+        assert (
+            "| Mercado nov-dic | mercado | 2026-11-15 | 2026-12-15 | 500000 | 450000 | 50000 |"
+            in sec_pres
+        )
+        # Café diciembre suma 10k + 12k + 8k = 30k (> 25k -> excedido, restante -5000)
+        assert (
+            "| Café diciembre | cafe | 2026-12-01 | 2026-12-31 | 25000 | 30000 | -5000 |"
+            in sec_pres
+        )
+        assert "Servicios octubre" not in sec_pres
+
+        # Filtro por etiqueta acota también la sección 12
+        resp_filtrado = client_daniel.get(
+            "/api/exportar/markdown",
+            params={"rango_rapido": "mes_actual", "etiqueta": "mercado"},
+        )
+        assert resp_filtrado.status_code == 200
+        sec_pres_filt = resp_filtrado.content.decode("utf-8").split(
+            "## Presupuestos del periodo",
+            1,
+        )[1]
+        assert "Mercado nov-dic" in sec_pres_filt
+        assert "Café diciembre" not in sec_pres_filt
+
+        # CSV mantiene sus 16 cabeceras exactas intactas
+        resp_csv = client_daniel.get("/api/exportar/csv", params={"rango_rapido": "mes_actual"})
+        assert resp_csv.status_code == 200
+        filas_csv = list(
+            csv.reader(
+                io.StringIO(resp_csv.content[len(UTF8_BOM) :].decode("utf-8")), delimiter=";"
+            )
+        )
+        assert len(filas_csv[0]) == 16
+        assert filas_csv[0][0] == "id"
+        assert filas_csv[0][-1] == "updated_at"

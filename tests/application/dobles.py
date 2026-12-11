@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from finanzas_pwa.application.puertos import FiltroGastos
 from finanzas_pwa.domain import (
     ConflictoError,
+    EstadoPresupuesto,
     Etiqueta,
     Gasto,
     MetodoPago,
@@ -576,6 +577,7 @@ class LlamadaExportacion:
     resumen: ResumenAnalitico
     filtros: FiltroGastos | None
     generado_en: datetime | None
+    presupuestos: tuple[EstadoPresupuesto, ...] = ()
 
 
 class FakeReportExporter:
@@ -602,6 +604,7 @@ class FakeReportExporter:
         *,
         filtros: FiltroGastos | None = None,
         generado_en: datetime | None = None,
+        presupuestos: Sequence[EstadoPresupuesto] = (),
     ) -> bytes:
         self.llamadas.append(
             LlamadaExportacion(
@@ -609,6 +612,7 @@ class FakeReportExporter:
                 resumen=resumen,
                 filtros=filtros,
                 generado_en=generado_en,
+                presupuestos=tuple(presupuestos),
             )
         )
         contenido = (

@@ -171,6 +171,7 @@ def crear_app_desde_entorno(
                 "csv": CsvReportExporter(),
                 "markdown": MarkdownReportExporter(),
             },
+            presupuesto_repo=presupuesto_repo,
             reloj_utc=reloj_utc,
         ),
         gestionar_etiquetas=GestionarEtiquetas(etiqueta_repo=etiqueta_repo),

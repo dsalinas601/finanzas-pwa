@@ -8,7 +8,9 @@ from finanzas_pwa.application import (
     ConsultaAnalitica,
     ConsultarAnalitica,
     DatosGasto,
+    DatosPresupuesto,
     ExportarReporte,
+    GestionarPresupuestos,
     RangoRapido,
     RegistrarGasto,
     resolver_rango_fechas,
@@ -24,6 +26,7 @@ from tests.application.dobles import (
     FakeReportExporter,
     InMemoryEtiquetaRepository,
     InMemoryGastoRepository,
+    InMemoryPresupuestoRepository,
     RelojControlado,
 )
 
@@ -454,3 +457,141 @@ def test_consultar_analitica_y_exportar_es_fijo_20() -> None:
     with pytest.raises(ValidacionDominioError) as exc_fijo:
         analitica.ejecutar(ConsultaAnalitica(es_fijo="true"))  # type: ignore[arg-type]
     assert exc_fijo.value.campo == "es_fijo"
+
+
+def test_exportar_reporte_selecciona_y_calcula_presupuestos_del_periodo_26() -> None:
+    """ExportarReporte filtra presupuestos solapados y calcula su ventana completa (#26)."""
+    etiqueta_repo = InMemoryEtiquetaRepository()
+    gasto_repo = InMemoryGastoRepository(etiqueta_repo)
+    presupuesto_repo = InMemoryPresupuestoRepository(etiqueta_repo)
+    # 2026-12-07 15:00 UTC == 2026-12-07 10:00 America/Bogota
+    reloj = RelojControlado(datetime(2026, 12, 7, 15, 0, tzinfo=UTC))
+    registrar = RegistrarGasto(gasto_repo, etiqueta_repo, reloj_utc=reloj)
+    gestionar_p = GestionarPresupuestos(
+        presupuesto_repo,
+        gasto_repo,
+        etiqueta_repo,
+        reloj_utc=reloj,
+    )
+
+    # Gasto de noviembre perteneciente a presupuesto que cruza nov->dic
+    registrar.crear(
+        DatosGasto(
+            fecha=date(2026, 11, 25),
+            descripcion="Mercado fin de noviembre",
+            monto_cop=150_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            etiquetas=("mercado",),
+        ),
+        usuario_id=1,
+    )
+    # Gasto de diciembre del mismo presupuesto
+    registrar.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 5),
+            descripcion="Mercado diciembre",
+            monto_cop=200_000,
+            categoria=Categoria.HOGAR,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            etiquetas=("mercado",),
+        ),
+        usuario_id=2,
+    )
+    # Gasto de café en diciembre
+    registrar.crear(
+        DatosGasto(
+            fecha=date(2026, 12, 3),
+            descripcion="Café oficina",
+            monto_cop=25_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.DANIEL,
+            pagado_por=Pagador.DANIEL,
+            metodo_pago=MetodoPago.EFECTIVO,
+            etiquetas=("cafe",),
+            es_hormiga=True,
+        ),
+        usuario_id=1,
+    )
+
+    # Presupuestos: 2 intersectan diciembre, 2 quedan fuera (octubre y enero 2027)
+    gestionar_p.crear(
+        DatosPresupuesto(
+            nombre="Mercado quincena extendida",
+            etiqueta="mercado",
+            monto_cop=500_000,
+            desde=date(2026, 11, 20),
+            hasta=date(2026, 12, 20),
+        )
+    )
+    gestionar_p.crear(
+        DatosPresupuesto(
+            nombre="Café diciembre",
+            etiqueta="cafe",
+            monto_cop=20_000,
+            desde=date(2026, 12, 1),
+            hasta=date(2026, 12, 31),
+        )
+    )
+    gestionar_p.crear(
+        DatosPresupuesto(
+            nombre="Servicios octubre",
+            etiqueta="servicios",
+            monto_cop=150_000,
+            desde=date(2026, 10, 1),
+            hasta=date(2026, 10, 31),
+        )
+    )
+    gestionar_p.crear(
+        DatosPresupuesto(
+            nombre="Mercado enero",
+            etiqueta="mercado",
+            monto_cop=600_000,
+            desde=date(2027, 1, 1),
+            hasta=date(2027, 1, 31),
+        )
+    )
+
+    md_fake = FakeReportExporter(
+        media_type="text/markdown; charset=utf-8",
+        extension="md",
+        prefijo="MD",
+    )
+    exportar = ExportarReporte(
+        gasto_repo,
+        {"markdown": md_fake},
+        presupuesto_repo=presupuesto_repo,
+        reloj_utc=reloj,
+    )
+
+    exportar.ejecutar("markdown", ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+    assert len(md_fake.llamadas) == 1
+    estados = md_fake.llamadas[0].presupuestos
+    assert [e.presupuesto.nombre for e in estados] == [
+        "Mercado quincena extendida",
+        "Café diciembre",
+    ]
+    # Mercado quincena extendida calcula sobre su ventana completa (nov 25 + dic 5 = 350_000)
+    assert estados[0].gastado_cop == 350_000
+    assert estados[0].restante_cop == 150_000
+    assert estados[0].conteo_gastos == 2
+    # Café diciembre excedido (25_000 > 20_000)
+    assert estados[1].gastado_cop == 25_000
+    assert estados[1].restante_cop == -5_000
+
+    # Si se filtra por etiqueta, solo se incluyen los presupuestos de esa etiqueta
+    exportar.ejecutar(
+        "markdown",
+        ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL, etiqueta="Café"),
+    )
+    estados_cafe = md_fake.llamadas[1].presupuestos
+    assert [e.presupuesto.nombre for e in estados_cafe] == ["Café diciembre"]
+
+    # Compatibilidad hacia atrás cuando presupuesto_repo=None
+    exportar_sin_repo = ExportarReporte(gasto_repo, {"markdown": md_fake}, reloj_utc=reloj)
+    exportar_sin_repo.ejecutar("markdown", ConsultaAnalitica(rango_rapido=RangoRapido.MES_ACTUAL))
+    assert md_fake.llamadas[2].presupuestos == ()

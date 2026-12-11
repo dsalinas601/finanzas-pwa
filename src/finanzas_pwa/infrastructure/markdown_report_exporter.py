@@ -1,4 +1,4 @@
-"""Adaptador en memoria MarkdownReportExporter determinista en 11 secciones para IA."""
+"""Adaptador en memoria MarkdownReportExporter determinista en 12 secciones para IA."""
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
@@ -8,6 +8,7 @@ from finanzas_pwa.domain import (
     Beneficiario,
     Categoria,
     DesgloseItem,
+    EstadoPresupuesto,
     Gasto,
     MetodoPago,
     Pagador,
@@ -423,8 +424,46 @@ def _renderizar_detalle_movimientos(gastos: Sequence[Gasto]) -> list[str]:
     return lineas
 
 
+def _renderizar_presupuestos_periodo(
+    presupuestos: Sequence[EstadoPresupuesto],
+) -> list[str]:
+    """Sección 12: Presupuestos que intersectan el periodo exportado en tabla determinista."""
+    lineas = ["## Presupuestos del periodo", ""]
+    if not presupuestos:
+        lineas.append("_No se registraron presupuestos para el periodo._")
+        return lineas
+
+    lineas.extend(
+        [
+            (
+                "| nombre | etiqueta | desde | hasta | monto_cop | gastado_cop | restante_cop | "
+                "porcentaje_consumido | porcentaje_tiempo | fase | semaforo | conteo_gastos |"
+            ),
+            ("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |"),
+        ]
+    )
+    for item in presupuestos:
+        presupuesto = item.presupuesto
+        celdas = (
+            _escapar_celda_markdown(presupuesto.nombre),
+            _escapar_celda_markdown(presupuesto.etiqueta),
+            presupuesto.desde.isoformat(),
+            presupuesto.hasta.isoformat(),
+            str(presupuesto.monto_cop),
+            str(item.gastado_cop),
+            str(item.restante_cop),
+            f"{item.porcentaje_consumido:.2f}%",
+            f"{item.porcentaje_tiempo:.2f}%",
+            item.fase.value,
+            item.semaforo.value,
+            str(item.conteo_gastos),
+        )
+        lineas.append("| " + " | ".join(celdas) + " |")
+    return lineas
+
+
 class MarkdownReportExporter:
-    """Genera reportes Markdown deterministas en memoria con las 11 secciones de §6.9."""
+    """Genera reportes Markdown deterministas en memoria con 12 secciones para análisis con IA."""
 
     def __init__(self, *, reloj_utc: RelojUtc | None = None) -> None:
         self._reloj_utc = reloj_utc
@@ -454,8 +493,9 @@ class MarkdownReportExporter:
         *,
         filtros: FiltroGastos | None = None,
         generado_en: datetime | None = None,
+        presupuestos: Sequence[EstadoPresupuesto] = (),
     ) -> bytes:
-        """Serializa en memoria el reporte determinista de 11 secciones en UTF-8."""
+        """Serializa en memoria el reporte determinista de 12 secciones en UTF-8."""
         generado_en_utc = self._resolver_generado_en(generado_en)
         secciones: tuple[list[str], ...] = (
             _renderizar_front_matter(
@@ -474,6 +514,7 @@ class MarkdownReportExporter:
             _renderizar_gastos_recurrentes(resumen),
             _renderizar_top_gastos_individuales(resumen),
             _renderizar_detalle_movimientos(gastos),
+            _renderizar_presupuestos_periodo(presupuestos),
         )
         contenido = "\n\n".join("\n".join(bloque) for bloque in secciones) + "\n"
         return contenido.encode("utf-8")

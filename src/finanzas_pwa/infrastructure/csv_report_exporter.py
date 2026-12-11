@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from finanzas_pwa.application.puertos import FiltroGastos
-from finanzas_pwa.domain import Gasto, ResumenAnalitico
+from finanzas_pwa.domain import EstadoPresupuesto, Gasto, ResumenAnalitico
 
 UTF8_BOM = b"\xef\xbb\xbf"
 CSV_DELIMITER = ";"
@@ -82,9 +82,10 @@ class CsvReportExporter:
         *,
         filtros: FiltroGastos | None = None,
         generado_en: datetime | None = None,
+        presupuestos: Sequence[EstadoPresupuesto] = (),
     ) -> bytes:
         """Serializa los gastos filtrados en memoria con BOM UTF-8, ';' y etiquetas con '|'."""
-        del resumen, filtros, generado_en
+        del resumen, filtros, generado_en, presupuestos
         buffer = io.StringIO(newline="")
         writer = csv.writer(
             buffer,

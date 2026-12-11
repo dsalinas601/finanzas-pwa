@@ -24,7 +24,9 @@ from finanzas_pwa.domain import (
     Gasto,
     MetodoPago,
     Pagador,
+    Presupuesto,
     ValidacionDominioError,
+    calcular_estado_presupuesto,
     calcular_resumen_analitico,
 )
 from finanzas_pwa.infrastructure import (
@@ -595,3 +597,138 @@ def test_exportadores_csv_y_markdown_incluyen_es_fijo_20() -> None:
     assert "| Porcentaje gastos fijos | 75.00% |" in texto_md
     assert "| Total gastos variables (COP) | 500000 |" in texto_md
     assert "| es_hormiga | es_fijo | notas |" in texto_md
+
+
+def test_markdown_exporter_seccion_12_presupuestos_y_compatibilidad_csv_26(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sección 12 determinista '## Presupuestos del periodo', vacío y CSV intacto (#26)."""
+    monkeypatch.chdir(tmp_path)
+    ts_utc = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+    gastos = (
+        Gasto(
+            id=1,
+            fecha=date(2026, 12, 3),
+            descripcion="Mercado quincena",
+            monto_cop=400_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.HOGAR,
+            pagado_por=Pagador.COMPARTIDO,
+            metodo_pago=MetodoPago.DEBITO,
+            etiquetas=("mercado",),
+        ),
+        Gasto(
+            id=2,
+            fecha=date(2026, 12, 5),
+            descripcion="Café oficina",
+            monto_cop=60_000,
+            categoria=Categoria.ALIMENTACION,
+            beneficiario=Beneficiario.DANIEL,
+            pagado_por=Pagador.DANIEL,
+            metodo_pago=MetodoPago.EFECTIVO,
+            etiquetas=("cafe",),
+            es_hormiga=True,
+        ),
+    )
+    resumen = calcular_resumen_analitico(
+        gastos,
+        periodo_desde=date(2026, 12, 1),
+        periodo_hasta=date(2026, 12, 31),
+        fecha_referencia=date(2026, 12, 10),
+    )
+    presupuesto_mercado = Presupuesto(
+        id=1,
+        nombre="Mercado | Diciembre",
+        etiqueta="mercado",
+        monto_cop=700_000,
+        desde=date(2026, 12, 1),
+        hasta=date(2026, 12, 31),
+    )
+    presupuesto_cafe = Presupuesto(
+        id=2,
+        nombre="Café oficina",
+        etiqueta="cafe",
+        monto_cop=50_000,
+        desde=date(2026, 12, 1),
+        hasta=date(2026, 12, 15),
+    )
+    estados = (
+        calcular_estado_presupuesto(
+            presupuesto_mercado,
+            gastos,
+            fecha_referencia=date(2026, 12, 10),
+        ),
+        calcular_estado_presupuesto(
+            presupuesto_cafe,
+            gastos,
+            fecha_referencia=date(2026, 12, 10),
+        ),
+    )
+
+    md_exporter = MarkdownReportExporter()
+    csv_exporter = CsvReportExporter()
+    assert isinstance(md_exporter, ReportExporterPort)
+    assert isinstance(csv_exporter, ReportExporterPort)
+
+    _bloquear_open(monkeypatch)
+    md_1 = md_exporter.exportar(
+        gastos,
+        resumen,
+        generado_en=ts_utc,
+        presupuestos=estados,
+    )
+    md_2 = md_exporter.exportar(
+        gastos,
+        resumen,
+        generado_en=ts_utc,
+        presupuestos=estados,
+    )
+    assert md_1 == md_2
+    assert list(tmp_path.iterdir()) == []
+
+    texto = md_1.decode("utf-8")
+    marcadores = [
+        "tipo: reporte_gastos_finanzas_pwa",
+        "## Contexto y diccionario de datos",
+        "## Resumen general",
+        "## Desglose por categoría",
+        "## Desglose por etiqueta",
+        "## Desglose por beneficiario, pagador y método de pago",
+        "## Serie mensual",
+        "## Gastos hormiga",
+        "## Gastos recurrentes",
+        "## Top 10 gastos individuales más altos",
+        "## Detalle completo de movimientos",
+        "## Presupuestos del periodo",
+    ]
+    posiciones = [texto.index(m) for m in marcadores]
+    assert posiciones == sorted(posiciones)
+    assert len(set(posiciones)) == 12
+
+    sec_pres = texto[posiciones[11] :]
+    assert (
+        "| nombre | etiqueta | desde | hasta | monto_cop | gastado_cop | restante_cop | "
+        "porcentaje_consumido | porcentaje_tiempo | fase | semaforo | conteo_gastos |"
+    ) in sec_pres
+    assert (
+        r"| Mercado \| Diciembre | mercado | 2026-12-01 | 2026-12-31 | 700000 | 400000 | "
+        "300000 | 57.14% | 32.26% | en_curso | en_riesgo | 1 |"
+    ) in sec_pres
+    assert (
+        "| Café oficina | cafe | 2026-12-01 | 2026-12-15 | 50000 | 60000 | "
+        "-10000 | 120.00% | 66.67% | en_curso | excedido | 1 |"
+    ) in sec_pres
+
+    # Compatibilidad hacia atrás sin presupuestos: sección 12 con mensaje vacío explícito
+    md_vacio = md_exporter.exportar(gastos, resumen, generado_en=ts_utc).decode("utf-8")
+    assert "## Presupuestos del periodo" in md_vacio
+    assert "_No se registraron presupuestos para el periodo._" in md_vacio
+
+    # CsvReportExporter acepta presupuestos=() y produce bytes idénticos sin alterar columnas
+    csv_sin = csv_exporter.exportar(gastos, resumen, generado_en=ts_utc)
+    csv_con = csv_exporter.exportar(gastos, resumen, generado_en=ts_utc, presupuestos=estados)
+    assert csv_con == csv_sin
+    filas_csv = list(csv.reader(io.StringIO(csv_con[3:].decode("utf-8")), delimiter=";"))
+    assert tuple(filas_csv[0]) == CSV_HEADERS
+    assert len(filas_csv) == 3

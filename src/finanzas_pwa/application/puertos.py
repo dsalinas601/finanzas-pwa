@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 from finanzas_pwa.domain import (
     Beneficiario,
     Categoria,
+    EstadoPresupuesto,
     Etiqueta,
     Gasto,
     MetodoPago,
@@ -237,6 +238,7 @@ class ReportExporterPort(Protocol):
         *,
         filtros: FiltroGastos | None = None,
         generado_en: datetime | None = None,
+        presupuestos: Sequence[EstadoPresupuesto] = (),
     ) -> bytes:
         """Genera el contenido del reporte en memoria sin escribir archivos en disco."""
         ...
