@@ -1,8 +1,8 @@
-"""Dobles en memoria para los 9 puertos Protocol de application/ (0 disco, 0 red, 0 sqlite3)."""
+"""Dobles en memoria para los 10 puertos Protocol de application/ (0 disco, 0 red, 0 sqlite3)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from finanzas_pwa.application.puertos import FiltroGastos
 from finanzas_pwa.domain import (
@@ -12,6 +12,7 @@ from finanzas_pwa.domain import (
     MetodoPago,
     NoEncontradoError,
     PlantillaRapida,
+    Presupuesto,
     ResumenAnalitico,
     Usuario,
     normalizar_slug,
@@ -399,6 +400,97 @@ class InMemoryPlantillaRepository:
     def usa_etiqueta(self, slug: str) -> bool:
         """Indica si alguna plantilla almacenada referencia el slug."""
         return any(slug in plantilla.etiquetas for plantilla in self._plantillas.values())
+
+
+class InMemoryPresupuestoRepository:
+    """Doble en memoria para PresupuestoRepositoryPort."""
+
+    def __init__(self, etiqueta_repo: InMemoryEtiquetaRepository | None = None) -> None:
+        self._presupuestos: dict[int, Presupuesto] = {}
+        self._siguiente_id = 1
+        self._etiqueta_repo = etiqueta_repo
+
+    def _verificar_etiqueta_registrada(self, slug: str) -> str:
+        if self._etiqueta_repo is not None and self._etiqueta_repo.obtener_por_slug(slug) is None:
+            raise NoEncontradoError(
+                f"La etiqueta '{slug}' no existe en el catálogo registrado.",
+                campo="etiqueta",
+            )
+        return slug
+
+    def crear(self, presupuesto: Presupuesto) -> Presupuesto:
+        slug = self._verificar_etiqueta_registrada(presupuesto.etiqueta)
+        nuevo_id = self._siguiente_id
+        self._siguiente_id += 1
+        creado = Presupuesto(
+            id=nuevo_id,
+            nombre=presupuesto.nombre,
+            etiqueta=slug,
+            monto_cop=presupuesto.monto_cop,
+            desde=presupuesto.desde,
+            hasta=presupuesto.hasta,
+            created_at=presupuesto.created_at,
+            updated_at=presupuesto.updated_at,
+        )
+        self._presupuestos[nuevo_id] = creado
+        return creado
+
+    def obtener_por_id(self, presupuesto_id: int) -> Presupuesto | None:
+        return self._presupuestos.get(presupuesto_id)
+
+    def listar(
+        self,
+        *,
+        etiqueta: str | None = None,
+        solapa_desde: date | None = None,
+        solapa_hasta: date | None = None,
+    ) -> tuple[Presupuesto, ...]:
+        slug_filtro = normalizar_slug(etiqueta, campo="etiqueta") if etiqueta is not None else None
+        resultados: list[Presupuesto] = []
+        for presupuesto in self._presupuestos.values():
+            if slug_filtro is not None and presupuesto.etiqueta != slug_filtro:
+                continue
+            if solapa_desde is not None and presupuesto.hasta < solapa_desde:
+                continue
+            if solapa_hasta is not None and presupuesto.desde > solapa_hasta:
+                continue
+            resultados.append(presupuesto)
+        resultados.sort(key=lambda item: (item.desde, item.hasta, item.id or 0))
+        return tuple(resultados)
+
+    def actualizar(self, presupuesto: Presupuesto) -> Presupuesto:
+        assert presupuesto.id is not None
+        existente = self._presupuestos.get(presupuesto.id)
+        if existente is None:
+            raise NoEncontradoError(
+                f"El presupuesto con id {presupuesto.id} no existe.",
+                campo="id",
+            )
+        slug = self._verificar_etiqueta_registrada(presupuesto.etiqueta)
+        actualizado = Presupuesto(
+            id=presupuesto.id,
+            nombre=presupuesto.nombre,
+            etiqueta=slug,
+            monto_cop=presupuesto.monto_cop,
+            desde=presupuesto.desde,
+            hasta=presupuesto.hasta,
+            created_at=existente.created_at,
+            updated_at=presupuesto.updated_at,
+        )
+        self._presupuestos[presupuesto.id] = actualizado
+        return actualizado
+
+    def eliminar(self, presupuesto_id: int) -> None:
+        if presupuesto_id not in self._presupuestos:
+            raise NoEncontradoError(
+                f"El presupuesto con id {presupuesto_id} no existe.",
+                campo="id",
+            )
+        del self._presupuestos[presupuesto_id]
+
+    def usa_etiqueta(self, slug: str) -> bool:
+        """Indica si algún presupuesto almacenado referencia el slug."""
+        return any(presupuesto.etiqueta == slug for presupuesto in self._presupuestos.values())
 
 
 class FakePasswordHasher:

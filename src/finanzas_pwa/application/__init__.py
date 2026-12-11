@@ -1,4 +1,4 @@
-"""Capa de aplicación: 9 puertos Protocol y 8 servicios de casos de uso."""
+"""Capa de aplicación: 10 puertos Protocol y 9 servicios de casos de uso."""
 
 from finanzas_pwa.application.administrar_usuarios import AdministrarUsuarios
 from finanzas_pwa.application.autenticar_usuario import (
@@ -18,6 +18,12 @@ from finanzas_pwa.application.gestionar_plantillas import (
     DatosPlantilla,
     GestionarPlantillas,
 )
+from finanzas_pwa.application.gestionar_presupuestos import (
+    DatosPresupuesto,
+    DatosRepeticionPresupuesto,
+    FiltroEstadoPresupuesto,
+    GestionarPresupuestos,
+)
 from finanzas_pwa.application.puertos import (
     DatabaseBackupPort,
     EtiquetaRepositoryPort,
@@ -26,6 +32,7 @@ from finanzas_pwa.application.puertos import (
     LoginRateLimiterPort,
     PasswordHasherPort,
     PlantillaRepositoryPort,
+    PresupuestoRepositoryPort,
     ReportExporterPort,
     SessionTokenPort,
     UsuarioRepositoryPort,
@@ -45,16 +52,21 @@ __all__: tuple[str, ...] = (
     "DatabaseBackupPort",
     "DatosGasto",
     "DatosPlantilla",
+    "DatosPresupuesto",
+    "DatosRepeticionPresupuesto",
     "DefaultsFormularioGasto",
     "EtiquetaRepositoryPort",
     "ExportarReporte",
+    "FiltroEstadoPresupuesto",
     "FiltroGastos",
     "GastoRepositoryPort",
     "GestionarEtiquetas",
     "GestionarPlantillas",
+    "GestionarPresupuestos",
     "LoginRateLimiterPort",
     "PasswordHasherPort",
     "PlantillaRepositoryPort",
+    "PresupuestoRepositoryPort",
     "RangoRapido",
     "RegistrarGasto",
     "RelojUtc",

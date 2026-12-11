@@ -29,11 +29,11 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
     ruta_db = tmp_path / "datos" / "finanzas.db"
 
     version_1 = inicializar_base_datos(ruta_db, cargar_semilla=False)
-    assert version_1 == 2
+    assert version_1 == 3
 
     # Re-ejecución idempotente
     version_2 = inicializar_base_datos(ruta_db, cargar_semilla=False)
-    assert version_2 == 2
+    assert version_2 == 3
 
     conn = abrir_conexion(ruta_db)
     try:
@@ -43,7 +43,7 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
 
         assert foreign_keys == 1
         assert journal_mode == "wal"
-        assert user_version == 2
+        assert user_version == 3
 
         tablas = {
             row[0]
@@ -58,6 +58,7 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
             "gasto_etiquetas",
             "plantillas_rapidas",
             "plantilla_etiquetas",
+            "presupuestos",
         }
 
         indices = {
@@ -84,6 +85,8 @@ def test_sqlite_inicializacion_pragmas_tablas_indices_y_user_version_idempotente
         assert ("gastos", "es_hormiga") in columnas_indexadas
         assert ("gastos", "es_fijo") in columnas_indexadas
         assert ("gasto_etiquetas", "etiqueta_id") in columnas_indexadas
+        assert ("presupuestos", "etiqueta_id") in columnas_indexadas
+        assert "idx_presupuestos_rango" in indices
     finally:
         conn.close()
 
@@ -430,9 +433,14 @@ def test_sqlite_migracion_002_es_fijo_idempotente_y_preserva_registros_previos_2
     finally:
         conn.close()
 
-    v2 = inicializar_base_datos(ruta_db, cargar_semilla=False)
+    dir_v2 = tmp_path / "migs_v2"
+    dir_v2.mkdir()
+    shutil.copy(migrations_reales / "001_esquema_inicial.sql", dir_v2 / "001_esquema_inicial.sql")
+    shutil.copy(migrations_reales / "002_es_fijo.sql", dir_v2 / "002_es_fijo.sql")
+
+    v2 = inicializar_base_datos(ruta_db, cargar_semilla=False, directorio_migraciones=dir_v2)
     assert v2 == 2
-    assert inicializar_base_datos(ruta_db, cargar_semilla=False) == 2
+    assert inicializar_base_datos(ruta_db, cargar_semilla=False, directorio_migraciones=dir_v2) == 2
 
     conn = abrir_conexion(ruta_db)
     try:

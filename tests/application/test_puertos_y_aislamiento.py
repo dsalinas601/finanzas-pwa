@@ -13,6 +13,7 @@ from finanzas_pwa.application import (
     LoginRateLimiterPort,
     PasswordHasherPort,
     PlantillaRepositoryPort,
+    PresupuestoRepositoryPort,
     ReportExporterPort,
     SessionTokenPort,
     UsuarioRepositoryPort,
@@ -25,6 +26,7 @@ PUERTOS_ESPERADOS = frozenset(
         "EtiquetaRepositoryPort",
         "UsuarioRepositoryPort",
         "PlantillaRepositoryPort",
+        "PresupuestoRepositoryPort",
         "PasswordHasherPort",
         "SessionTokenPort",
         "LoginRateLimiterPort",
@@ -57,13 +59,14 @@ MODULOS_PROHIBIDOS_APPLICATION = frozenset(
 )
 
 
-def test_application_define_exactamente_los_9_puertos_protocol_3() -> None:
-    """Verifica por AST y runtime que application/ define los 9 puertos Protocol (#3)."""
+def test_application_define_exactamente_los_10_puertos_protocol_23() -> None:
+    """Verifica por AST y runtime que application/ define los 10 puertos Protocol (#3, #23)."""
     puertos_exportados = {
         GastoRepositoryPort,
         EtiquetaRepositoryPort,
         UsuarioRepositoryPort,
         PlantillaRepositoryPort,
+        PresupuestoRepositoryPort,
         PasswordHasherPort,
         SessionTokenPort,
         LoginRateLimiterPort,

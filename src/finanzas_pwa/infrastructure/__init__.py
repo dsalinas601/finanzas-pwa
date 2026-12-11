@@ -61,6 +61,7 @@ from finanzas_pwa.infrastructure.sqlite_db import (
 from finanzas_pwa.infrastructure.sqlite_etiqueta_repository import SqliteEtiquetaRepository
 from finanzas_pwa.infrastructure.sqlite_gasto_repository import SqliteGastoRepository
 from finanzas_pwa.infrastructure.sqlite_plantilla_repository import SqlitePlantillaRepository
+from finanzas_pwa.infrastructure.sqlite_presupuesto_repository import SqlitePresupuestoRepository
 from finanzas_pwa.infrastructure.sqlite_usuario_repository import SqliteUsuarioRepository
 
 __all__: tuple[str, ...] = (
@@ -99,6 +100,7 @@ __all__: tuple[str, ...] = (
     "SqliteEtiquetaRepository",
     "SqliteGastoRepository",
     "SqlitePlantillaRepository",
+    "SqlitePresupuestoRepository",
     "SqliteUsuarioRepository",
     "TIPO_REPORTE_MARKDOWN",
     "UTF8_BOM",

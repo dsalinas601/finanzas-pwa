@@ -184,8 +184,8 @@ class SqliteEtiquetaRepository:
                     )
                 except sqlite3.IntegrityError as err:
                     raise ConflictoError(
-                        "No se puede eliminar la etiqueta porque está en uso por gastos "
-                        "o plantillas rápidas.",
+                        "No se puede eliminar la etiqueta porque está en uso por gastos, "
+                        "plantillas rápidas o presupuestos.",
                         campo="etiqueta",
                     ) from err
                 if cursor.rowcount == 0:

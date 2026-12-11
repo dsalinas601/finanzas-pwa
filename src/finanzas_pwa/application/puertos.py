@@ -1,4 +1,4 @@
-"""Definición estricta de los 9 puertos Protocol y DTOs de filtro de application/."""
+"""Definición estricta de los 10 puertos Protocol y DTOs de filtro de application/."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -13,6 +13,7 @@ from finanzas_pwa.domain import (
     MetodoPago,
     Pagador,
     PlantillaRapida,
+    Presupuesto,
     ResumenAnalitico,
     Usuario,
 )
@@ -138,6 +139,36 @@ class PlantillaRepositoryPort(Protocol):
 
     def eliminar(self, plantilla_id: int) -> None:
         """Elimina físicamente una plantilla rápida y sus vínculos de etiquetas."""
+        ...
+
+
+class PresupuestoRepositoryPort(Protocol):
+    """Puerto de persistencia transaccional de presupuestos sin agregaciones SQL."""
+
+    def crear(self, presupuesto: Presupuesto) -> Presupuesto:
+        """Persiste un presupuesto nuevo vinculado a su etiqueta en transacción atómica."""
+        ...
+
+    def obtener_por_id(self, presupuesto_id: int) -> Presupuesto | None:
+        """Recupera un presupuesto por su identificador o None si no existe."""
+        ...
+
+    def listar(
+        self,
+        *,
+        etiqueta: str | None = None,
+        solapa_desde: date | None = None,
+        solapa_hasta: date | None = None,
+    ) -> tuple[Presupuesto, ...]:
+        """Lista presupuestos aplicando filtros opcionales por etiqueta o solapamiento de rango."""
+        ...
+
+    def actualizar(self, presupuesto: Presupuesto) -> Presupuesto:
+        """Actualiza un presupuesto existente en transacción atómica."""
+        ...
+
+    def eliminar(self, presupuesto_id: int) -> None:
+        """Elimina físicamente un presupuesto sin afectar los gastos asociados."""
         ...
 
 
