@@ -25,6 +25,8 @@
     etiquetas: [],
     plantillas: [],
     gastos: [],
+    presupuestos: [],
+    filtroEstadoPresupuestos: "vigentes",
     tabActiva: "registrar",
     rangoRapido: "mes_actual",
     busquedaMovimientos: "",
@@ -155,7 +157,7 @@
     return Number.parseInt(digitos, 10);
   }
 
-  function mostrarToast(mensaje, esError = false) {
+  function mostrarToast(mensaje, esError = false, duracionMs = 3400) {
     const contenedor = $("toast-container");
     const item = document.createElement("div");
     item.className = esError ? "toast toast-error" : "toast";
@@ -163,7 +165,7 @@
     contenedor.appendChild(item);
     window.setTimeout(() => {
       item.remove();
-    }, 3400);
+    }, duracionMs);
   }
 
   function mostrarErrorInline(idElemento, mensaje) {
@@ -251,6 +253,8 @@
       actualizarUIRangoRapido();
       aplicarFiltroCompartidoAControles();
       cargarMovimientos().catch((err) => mostrarToast(err.message, true));
+    } else if (nombreTab === "presupuestos") {
+      cargarPresupuestos().catch((err) => mostrarToast(err.message, true));
     } else if (nombreTab === "resumen" || nombreTab === "tendencias") {
       actualizarUIRangoRapido();
       aplicarFiltroCompartidoAControles();
@@ -351,6 +355,7 @@
     poblarSelect("plantilla-categoria", categorias);
     poblarSelect("plantilla-beneficiario", beneficiarios);
     poblarSelect("plantilla-metodo", metodos_pago);
+    poblarSelect("presupuesto-etiqueta", opcionesEtiquetas);
 
     aplicarFiltroCompartidoAControles();
   }
@@ -622,6 +627,43 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function construirResumenImpactoPresupuestos(presupuestosAfectados) {
+    if (!presupuestosAfectados || !presupuestosAfectados.length) {
+      return { texto: "", hayExcedido: false };
+    }
+    let hayExcedido = false;
+    const partes = presupuestosAfectados.map((p) => {
+      const pct = Number(p.porcentaje_consumido || 0).toFixed(0);
+      if (p.restante_cop < 0) {
+        hayExcedido = true;
+        return `${p.nombre}: excedido por ${formatearCop(Math.abs(p.restante_cop))} (${pct}%)`;
+      }
+      return `${p.nombre}: quedan ${formatearCop(p.restante_cop)} (${pct}%)`;
+    });
+    return {
+      texto: partes.join(" · "),
+      hayExcedido,
+    };
+  }
+
+  async function consultarImpactoPresupuestosGasto(payload) {
+    const etiquetasGasto = Array.isArray(payload.etiquetas) ? payload.etiquetas : [];
+    if (!etiquetasGasto.length || !payload.fecha) {
+      return [];
+    }
+    try {
+      const qs = new URLSearchParams({
+        estado: "todos",
+        en_fecha: payload.fecha,
+      }).toString();
+      const todosEnFecha = await apiFetch(`/api/presupuestos?${qs}`);
+      const setEtiquetas = new Set(etiquetasGasto);
+      return (todosEnFecha || []).filter((p) => setEtiquetas.has(p.etiqueta));
+    } catch (_err) {
+      return [];
+    }
+  }
+
   async function manejarGuardarGasto(event) {
     event.preventDefault();
     mostrarErrorInline("gasto-form-error", "");
@@ -657,13 +699,21 @@
           method: "PUT",
           body: JSON.stringify(payload),
         });
-        mostrarToast("Gasto actualizado correctamente.");
       } else {
         await apiFetch("/api/gastos", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        mostrarToast("Gasto registrado correctamente.");
+      }
+      const afectados = await consultarImpactoPresupuestosGasto(payload);
+      const resumenImpacto = construirResumenImpactoPresupuestos(afectados);
+      const prefijo = editId ? "Gasto actualizado." : "Gasto registrado.";
+      if (resumenImpacto.texto) {
+        mostrarToast(`${prefijo} ${resumenImpacto.texto}`, resumenImpacto.hayExcedido, 5200);
+      } else {
+        mostrarToast(
+          editId ? "Gasto actualizado correctamente." : "Gasto registrado correctamente."
+        );
       }
       await cargarDatosBase();
     } catch (err) {
@@ -993,6 +1043,352 @@
 
       grupo.appendChild(listaDia);
       contenedor.appendChild(grupo);
+    });
+  }
+
+  /* ======================== Presupuestos ======================== */
+
+  function calcularSiguientePeriodoCliente(desdeIso, hastaIso) {
+    const pDesde = String(desdeIso || "").split("-").map((n) => Number.parseInt(n, 10));
+    const pHasta = String(hastaIso || "").split("-").map((n) => Number.parseInt(n, 10));
+    if (pDesde.length !== 3 || pHasta.length !== 3) {
+      return { desde: "", hasta: "" };
+    }
+    const [aD, mD, dD] = pDesde;
+    const [aH, mH, dH] = pHasta;
+
+    // Año calendario completo (1 ene .. 31 dic)
+    if (aD === aH && mD === 1 && dD === 1 && mH === 12 && dH === 31) {
+      const sigAnio = aD + 1;
+      return { desde: `${sigAnio}-01-01`, hasta: `${sigAnio}-12-31` };
+    }
+
+    // Mes calendario completo (día 1 .. último día del mismo mes)
+    const ultimoDiaMes = new Date(aD, mD, 0).getDate();
+    if (aD === aH && mD === mH && dD === 1 && dH === ultimoDiaMes) {
+      const sigAnio = mD === 12 ? aD + 1 : aD;
+      const sigMes = mD === 12 ? 1 : mD + 1;
+      const sigUltimoDia = new Date(sigAnio, sigMes, 0).getDate();
+      const mesPad = String(sigMes).padStart(2, "0");
+      return {
+        desde: `${sigAnio}-${mesPad}-01`,
+        hasta: `${sigAnio}-${mesPad}-${String(sigUltimoDia).padStart(2, "0")}`,
+      };
+    }
+
+    // Quincena o rango libre: periodo contiguo inmediato de igual duración
+    const fDesde = new Date(aD, mD - 1, dD);
+    const fHasta = new Date(aH, mH - 1, dH);
+    const diffDias = Math.round((fHasta.getTime() - fDesde.getTime()) / 86400000);
+    const nuevoDesde = new Date(aH, mH - 1, dH + 1);
+    const nuevoHasta = new Date(
+      nuevoDesde.getFullYear(),
+      nuevoDesde.getMonth(),
+      nuevoDesde.getDate() + diffDias
+    );
+    return {
+      desde: formatearFechaIsoLocal(nuevoDesde),
+      hasta: formatearFechaIsoLocal(nuevoHasta),
+    };
+  }
+
+  function limpiarFormPresupuesto() {
+    $("presupuesto-edit-id").value = "";
+    $("presupuesto-repetir-id").value = "";
+    $("presupuesto-nombre").value = "";
+    $("presupuesto-monto").value = "";
+    $("presupuesto-monto-preview").textContent = formatearCop(0);
+    const rangoMes = calcularRangoFechasRapido("mes_actual");
+    $("presupuesto-desde").value = rangoMes.desde;
+    $("presupuesto-hasta").value = rangoMes.hasta;
+    $("presupuesto-etiqueta").disabled = false;
+    $("titulo-form-presupuesto").textContent = "Nuevo presupuesto";
+    $("subtitulo-form-presupuesto").textContent = "";
+    $("subtitulo-form-presupuesto").classList.add("hidden");
+    $("btn-guardar-presupuesto").textContent = "Guardar presupuesto";
+    $("btn-cancelar-presupuesto").classList.add("hidden");
+    mostrarErrorInline("presupuesto-error", "");
+  }
+
+  async function cargarPresupuestos() {
+    const qs = new URLSearchParams({
+      estado: estado.filtroEstadoPresupuestos,
+    }).toString();
+    const lista = await apiFetch(`/api/presupuestos?${qs}`);
+    estado.presupuestos = lista || [];
+    renderListaPresupuestos();
+  }
+
+  function abrirMovimientosDesdePresupuesto(item) {
+    Object.keys(estado.filtroCompartido).forEach((clave) => {
+      estado.filtroCompartido[clave] = "";
+    });
+    estado.busquedaMovimientos = "";
+    if ($("mov-buscar")) $("mov-buscar").value = "";
+    estado.rangoRapido = "manual";
+    estado.filtroCompartido.desde = item.desde;
+    estado.filtroCompartido.hasta = item.hasta;
+    estado.filtroCompartido.etiqueta = item.etiqueta;
+    actualizarUIRangoRapido();
+    aplicarFiltroCompartidoAControles();
+    cambiarTab("movimientos");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function iniciarEdicionPresupuesto(item) {
+    $("presupuesto-repetir-id").value = "";
+    $("presupuesto-edit-id").value = String(item.id);
+    $("presupuesto-nombre").value = item.nombre;
+    $("presupuesto-etiqueta").value = item.etiqueta;
+    $("presupuesto-etiqueta").disabled = false;
+    $("presupuesto-monto").value = String(item.monto_cop);
+    $("presupuesto-monto-preview").textContent = formatearCop(item.monto_cop);
+    $("presupuesto-desde").value = item.desde;
+    $("presupuesto-hasta").value = item.hasta;
+    $("titulo-form-presupuesto").textContent = "Editar presupuesto";
+    $("subtitulo-form-presupuesto").textContent = `Editando "${item.nombre}" (#${item.id})`;
+    $("subtitulo-form-presupuesto").classList.remove("hidden");
+    $("btn-guardar-presupuesto").textContent = "Actualizar presupuesto";
+    $("btn-cancelar-presupuesto").classList.remove("hidden");
+    mostrarErrorInline("presupuesto-error", "");
+    $("card-form-presupuesto").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function iniciarRepeticionPresupuesto(item) {
+    const siguiente = calcularSiguientePeriodoCliente(item.desde, item.hasta);
+    $("presupuesto-edit-id").value = "";
+    $("presupuesto-repetir-id").value = String(item.id);
+    $("presupuesto-nombre").value = item.nombre;
+    $("presupuesto-etiqueta").value = item.etiqueta;
+    $("presupuesto-etiqueta").disabled = true;
+    $("presupuesto-monto").value = String(item.monto_cop);
+    $("presupuesto-monto-preview").textContent = formatearCop(item.monto_cop);
+    $("presupuesto-desde").value = siguiente.desde;
+    $("presupuesto-hasta").value = siguiente.hasta;
+    $("titulo-form-presupuesto").textContent = "Repetir presupuesto";
+    $("subtitulo-form-presupuesto").textContent =
+      `Ajusta fechas, nombre o monto antes de confirmar el siguiente periodo de "${item.nombre}".`;
+    $("subtitulo-form-presupuesto").classList.remove("hidden");
+    $("btn-guardar-presupuesto").textContent = "Confirmar repetición";
+    $("btn-cancelar-presupuesto").classList.remove("hidden");
+    mostrarErrorInline("presupuesto-error", "");
+    $("card-form-presupuesto").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function manejarGuardarPresupuesto(event) {
+    event.preventDefault();
+    mostrarErrorInline("presupuesto-error", "");
+
+    const monto = parsearEnteroCop($("presupuesto-monto").value);
+    if (monto === null || monto < 1 || monto > 100000000) {
+      mostrarErrorInline(
+        "presupuesto-error",
+        "Ingresa un monto entero en COP entre $ 1 y $ 100.000.000."
+      );
+      return;
+    }
+
+    const nombre = $("presupuesto-nombre").value.trim();
+    const etiqueta = $("presupuesto-etiqueta").value;
+    const desde = $("presupuesto-desde").value;
+    const hasta = $("presupuesto-hasta").value;
+
+    const repetirId = $("presupuesto-repetir-id").value;
+    const editId = $("presupuesto-edit-id").value;
+
+    try {
+      if (repetirId) {
+        await apiFetch(`/api/presupuestos/${repetirId}/repetir`, {
+          method: "POST",
+          body: JSON.stringify({
+            nombre,
+            monto_cop: monto,
+            desde,
+            hasta,
+          }),
+        });
+        mostrarToast("Presupuesto repetido para el siguiente periodo.");
+      } else if (editId) {
+        await apiFetch(`/api/presupuestos/${editId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            nombre,
+            etiqueta,
+            monto_cop: monto,
+            desde,
+            hasta,
+          }),
+        });
+        mostrarToast("Presupuesto actualizado.");
+      } else {
+        await apiFetch("/api/presupuestos", {
+          method: "POST",
+          body: JSON.stringify({
+            nombre,
+            etiqueta,
+            monto_cop: monto,
+            desde,
+            hasta,
+          }),
+        });
+        mostrarToast("Presupuesto creado.");
+      }
+      limpiarFormPresupuesto();
+      await cargarPresupuestos();
+    } catch (err) {
+      mostrarErrorInline("presupuesto-error", err.message);
+    }
+  }
+
+  function renderListaPresupuestos() {
+    const contenedor = $("lista-presupuestos");
+    if (!contenedor) return;
+    contenedor.innerHTML = "";
+
+    const total = estado.presupuestos.length;
+    const etiquetaFiltro = estado.filtroEstadoPresupuestos === "vigentes" ? "vigentes" : "en total";
+    $("presupuestos-resumen-pill").textContent = `${total} ${etiquetaFiltro}`;
+
+    if (!total) {
+      const vacio = document.createElement("div");
+      vacio.className = "card empty-hint";
+      vacio.textContent =
+        estado.filtroEstadoPresupuestos === "vigentes"
+          ? "No hay presupuestos vigentes. Crea uno abajo o consulta Todos."
+          : "Todavía no hay presupuestos creados.";
+      contenedor.appendChild(vacio);
+      return;
+    }
+
+    const textoFase = {
+      programado: "Programado",
+      en_curso: "En curso",
+      cerrado: "Cerrado",
+    };
+    const textoSemaforo = {
+      ok: "En control",
+      en_riesgo: "En riesgo",
+      excedido: "Excedido",
+    };
+
+    estado.presupuestos.forEach((item) => {
+      const semaforo = item.semaforo || "ok";
+      const card = document.createElement("article");
+      card.className = `budget-card budget-card-${semaforo}`;
+
+      const header = document.createElement("div");
+      header.className = "budget-header";
+
+      const titulo = document.createElement("h3");
+      titulo.className = "budget-title";
+      titulo.textContent = item.nombre;
+
+      const badges = document.createElement("div");
+      badges.className = "budget-badges";
+
+      const tagBadge = document.createElement("span");
+      tagBadge.className = "tag-pill";
+      tagBadge.textContent = item.etiqueta_nombre_visible || resolverNombreEtiqueta(item.etiqueta);
+
+      const faseBadge = document.createElement("span");
+      faseBadge.className = "badge-muted";
+      faseBadge.textContent = textoFase[item.fase] || item.fase;
+
+      const semBadge = document.createElement("span");
+      semBadge.className = `badge-muted badge-semaforo-${semaforo}`;
+      semBadge.textContent = textoSemaforo[semaforo] || semaforo;
+
+      badges.append(tagBadge, faseBadge, semBadge);
+      header.append(titulo, badges);
+      card.appendChild(header);
+
+      const montos = document.createElement("div");
+      montos.className = "budget-amounts";
+      const gastadoTxt = document.createElement("span");
+      gastadoTxt.className = "budget-spent";
+      gastadoTxt.textContent = `${formatearCop(item.gastado_cop)} de ${formatearCop(item.monto_cop)}`;
+      const pctTxt = document.createElement("span");
+      pctTxt.className = "budget-pct";
+      pctTxt.textContent = `${Number(item.porcentaje_consumido || 0).toFixed(1)}%`;
+      montos.append(gastadoTxt, pctTxt);
+      card.appendChild(montos);
+
+      const track = document.createElement("div");
+      track.className = "budget-progress-track";
+      const fill = document.createElement("div");
+      fill.className = `budget-progress-fill budget-semaforo-${semaforo}`;
+      const anchoPct = Math.min(100, Math.max(0, Number(item.porcentaje_consumido || 0)));
+      fill.style.width = `${anchoPct}%`;
+      track.appendChild(fill);
+      card.appendChild(track);
+
+      const saldo = document.createElement("div");
+      if (item.restante_cop < 0) {
+        saldo.className = "budget-balance budget-balance-excedido";
+        saldo.textContent = `Excedido por ${formatearCop(Math.abs(item.restante_cop))}`;
+      } else {
+        saldo.className = "budget-balance budget-balance-ok";
+        saldo.textContent = `Restante: ${formatearCop(item.restante_cop)}`;
+      }
+      card.appendChild(saldo);
+
+      const meta = document.createElement("div");
+      meta.className = "budget-meta";
+      const diasTxt =
+        item.fase === "cerrado"
+          ? "Cerrado (0 días restantes)"
+          : `${item.dias_restantes} ${item.dias_restantes === 1 ? "día restante" : "días restantes"}`;
+      const conteoTxt = `${item.conteo_gastos} ${item.conteo_gastos === 1 ? "gasto" : "gastos"}`;
+      const datosMeta = [`${item.desde} a ${item.hasta}`, diasTxt, conteoTxt];
+      if (item.proyeccion_cierre_cop !== null && item.proyeccion_cierre_cop !== undefined) {
+        datosMeta.push(`Proyección al cierre: ${formatearCop(item.proyeccion_cierre_cop)}`);
+      }
+      datosMeta.forEach((txt) => {
+        const span = document.createElement("span");
+        span.textContent = txt;
+        meta.appendChild(span);
+      });
+      card.appendChild(meta);
+
+      const acciones = document.createElement("div");
+      acciones.className = "actions-row";
+
+      const btnVerMovs = document.createElement("button");
+      btnVerMovs.type = "button";
+      btnVerMovs.className = "btn btn-secondary btn-sm";
+      btnVerMovs.textContent = "Ver movimientos";
+      btnVerMovs.addEventListener("click", () => abrirMovimientosDesdePresupuesto(item));
+
+      const btnRepetir = document.createElement("button");
+      btnRepetir.type = "button";
+      btnRepetir.className = "btn btn-ghost btn-sm";
+      btnRepetir.textContent = "Repetir";
+      btnRepetir.addEventListener("click", () => iniciarRepeticionPresupuesto(item));
+
+      const btnEditar = document.createElement("button");
+      btnEditar.type = "button";
+      btnEditar.className = "btn btn-ghost btn-sm";
+      btnEditar.textContent = "Editar";
+      btnEditar.addEventListener("click", () => iniciarEdicionPresupuesto(item));
+
+      const btnEliminar = document.createElement("button");
+      btnEliminar.type = "button";
+      btnEliminar.className = "btn btn-ghost btn-sm";
+      btnEliminar.textContent = "Eliminar";
+      btnEliminar.addEventListener("click", () => {
+        abrirModalConfirmacion(
+          `¿Confirmar eliminación del presupuesto "${item.nombre}"? Tus gastos registrados no se borrarán.`,
+          async () => {
+            await apiFetch(`/api/presupuestos/${item.id}`, { method: "DELETE" });
+            mostrarToast("Presupuesto eliminado.");
+            await cargarPresupuestos();
+          }
+        );
+      });
+
+      acciones.append(btnVerMovs, btnRepetir, btnEditar, btnEliminar);
+      card.appendChild(acciones);
+      contenedor.appendChild(card);
     });
   }
 
@@ -1868,6 +2264,36 @@
     });
 
     $("btn-cancelar-plantilla").addEventListener("click", limpiarFormPlantilla);
+
+    document.querySelectorAll("#presupuestos-filtro-estado .chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        estado.filtroEstadoPresupuestos = btn.dataset.estadoPresupuesto || "vigentes";
+        document.querySelectorAll("#presupuestos-filtro-estado .chip").forEach((b) => {
+          b.classList.toggle(
+            "chip-active",
+            b.dataset.estadoPresupuesto === estado.filtroEstadoPresupuestos
+          );
+        });
+        cargarPresupuestos().catch((err) => mostrarToast(err.message, true));
+      });
+    });
+
+    const inputMontoPres = $("presupuesto-monto");
+    if (inputMontoPres) {
+      inputMontoPres.addEventListener("input", () => {
+        const entero = parsearEnteroCop(inputMontoPres.value);
+        $("presupuesto-monto-preview").textContent = formatearCop(entero || 0);
+      });
+    }
+    const formPres = $("form-presupuesto");
+    if (formPres) {
+      formPres.addEventListener("submit", manejarGuardarPresupuesto);
+    }
+    const btnCancelarPres = $("btn-cancelar-presupuesto");
+    if (btnCancelarPres) {
+      btnCancelarPres.addEventListener("click", limpiarFormPresupuesto);
+    }
+    limpiarFormPresupuesto();
 
     $("btn-modal-cancelar").addEventListener("click", cerrarModalConfirmacion);
     $("btn-modal-confirmar").addEventListener("click", async () => {

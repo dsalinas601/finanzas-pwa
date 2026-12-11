@@ -3,7 +3,7 @@
  * de negocio ni cola de sincronización offline.
  */
 
-const CACHE_SHELL = "finanzas-pwa-shell-v1";
+const CACHE_SHELL = "finanzas-pwa-shell-v2";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",

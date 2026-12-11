@@ -642,13 +642,14 @@ def test_pwa_chart_ritmo_acumulado_y_serie_6_meses_18(tmp_path: Path) -> None:
         assert "serie_ultimos_6_meses" in cuerpo_graf
 
 
-def test_pwa_navegacion_4_tabs_ajustes_topbar_mes_y_tendencias_19(tmp_path: Path) -> None:
-    """Valida separación Mes/Tendencias, 4 tabs en bottom-nav, Ajustes en topbar y mejoras (#19)."""
+def test_pwa_navegacion_5_tabs_ajustes_topbar_mes_y_tendencias_19(tmp_path: Path) -> None:
+    """Valida separación Mes/Tendencias, 5 tabs en bottom-nav, Ajustes en topbar (#19, #25)."""
     with _crear_cliente_pwa(tmp_path) as client:
         html = client.get("/").text
         app_js = client.get("/static/js/app.js").text
 
-        # 1. Exactamente 4 botones en .bottom-nav (Registrar, Movimientos, Mes, Tendencias)
+        # 1. Exactamente 5 botones en .bottom-nav (Registrar, Movimientos, Presupuestos, Mes,
+        #    Tendencias) — actualizado en #25
         bloque_nav = re.search(
             r'<nav class="bottom-nav"[^>]*>.*?</nav>',
             html,
@@ -657,9 +658,10 @@ def test_pwa_navegacion_4_tabs_ajustes_topbar_mes_y_tendencias_19(tmp_path: Path
         assert bloque_nav is not None
         html_nav = bloque_nav.group(0)
         tabs_nav = re.findall(r'data-tab="([^"]+)"', html_nav)
-        assert tabs_nav == ["registrar", "movimientos", "resumen", "tendencias"]
+        assert tabs_nav == ["registrar", "movimientos", "presupuestos", "resumen", "tendencias"]
         assert "<span>Registrar</span>" in html_nav
         assert "<span>Movimientos</span>" in html_nav
+        assert "<span>Presupuestos</span>" in html_nav
         assert "<span>Mes</span>" in html_nav
         assert "<span>Tendencias</span>" in html_nav
         assert "Ajustes" not in html_nav
@@ -826,3 +828,172 @@ def test_pwa_tendencias_dia_semana_y_movimientos_autor_21(tmp_path: Path) -> Non
         )
         assert bloque_lista_mov is not None
         assert "creado_por_nombre" in bloque_lista_mov.group(0)
+
+
+def test_pwa_presupuestos_tab_semaforo_filtro_y_drilldown_25(tmp_path: Path) -> None:
+    """Valida #tab-presupuestos con Vigentes/Todos, barras de semáforo y drill-down (#25)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+        app_css = client.get("/static/css/app.css").text
+
+        bloque_pres = re.search(
+            r'<section id="tab-presupuestos".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_pres is not None
+        html_pres = bloque_pres.group(0)
+
+        # Filtro Vigentes / Todos y contenedor de tarjetas
+        assert 'id="presupuestos-filtro-estado"' in html_pres
+        assert 'data-estado-presupuesto="vigentes"' in html_pres
+        assert 'data-estado-presupuesto="todos"' in html_pres
+        assert "Vigentes" in html_pres
+        assert "Todos" in html_pres
+        assert 'id="lista-presupuestos"' in html_pres
+
+        # Consumo de /api/presupuestos y renderizado de tarjetas con semáforo, saldo y proyección
+        assert "/api/presupuestos" in app_js
+        bloque_render = re.search(
+            r"function renderListaPresupuestos\(\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_render is not None
+        cuerpo_render = bloque_render.group(0)
+        for token in (
+            "budget-card",
+            "budget-progress-track",
+            "budget-progress-fill",
+            "semaforo",
+            "gastado_cop",
+            "monto_cop",
+            "restante_cop",
+            "Excedido por",
+            "Restante:",
+            "dias_restantes",
+            "proyeccion_cierre_cop",
+            "abrirMovimientosDesdePresupuesto",
+        ):
+            assert token in cuerpo_render, f"Falta {token} en renderListaPresupuestos"
+
+        # Drill-down hacia Movimientos con etiqueta y rango manual aplicados
+        bloque_drill = re.search(
+            r"function abrirMovimientosDesdePresupuesto\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_drill is not None
+        cuerpo_drill = bloque_drill.group(0)
+        assert 'estado.rangoRapido = "manual"' in cuerpo_drill
+        assert "estado.filtroCompartido.desde" in cuerpo_drill
+        assert "estado.filtroCompartido.hasta" in cuerpo_drill
+        assert "estado.filtroCompartido.etiqueta" in cuerpo_drill
+        assert 'cambiarTab("movimientos")' in cuerpo_drill
+
+        # Estilos locales para 5 columnas en .bottom-nav y semáforos en app.css
+        assert "repeat(5, minmax(0, 1fr))" in app_css
+        for clase in (
+            ".budget-card",
+            ".budget-progress-track",
+            ".budget-progress-fill",
+            ".budget-semaforo-ok",
+            ".budget-semaforo-en_riesgo",
+            ".budget-semaforo-excedido",
+        ):
+            assert clase in app_css, f"Falta clase CSS {clase}"
+
+
+def test_pwa_presupuestos_formulario_crud_y_repetir_25(tmp_path: Path) -> None:
+    """Valida formulario crear/editar/eliminar y botón Repetir contra /repetir (#25)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        html = client.get("/").text
+        app_js = client.get("/static/js/app.js").text
+
+        bloque_pres = re.search(
+            r'<section id="tab-presupuestos".*?</section>',
+            html,
+            re.DOTALL,
+        )
+        assert bloque_pres is not None
+        html_pres = bloque_pres.group(0)
+
+        for campo_id in (
+            "form-presupuesto",
+            "presupuesto-edit-id",
+            "presupuesto-repetir-id",
+            "presupuesto-nombre",
+            "presupuesto-etiqueta",
+            "presupuesto-monto",
+            "presupuesto-desde",
+            "presupuesto-hasta",
+            "presupuesto-error",
+            "btn-guardar-presupuesto",
+            "btn-cancelar-presupuesto",
+        ):
+            assert f'id="{campo_id}"' in html_pres, f"Falta #{campo_id} en #tab-presupuestos"
+
+        assert 'poblarSelect("presupuesto-etiqueta"' in app_js
+        assert "function iniciarRepeticionPresupuesto(" in app_js
+        assert "function calcularSiguientePeriodoCliente(" in app_js
+
+        bloque_guardar = re.search(
+            r"async function manejarGuardarPresupuesto\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_guardar is not None
+        cuerpo_guardar = bloque_guardar.group(0)
+        assert "/api/presupuestos/${repetirId}/repetir" in cuerpo_guardar
+        assert "/api/presupuestos/${editId}" in cuerpo_guardar
+        assert '"/api/presupuestos"' in cuerpo_guardar
+        assert 'method: "POST"' in cuerpo_guardar
+        assert 'method: "PUT"' in cuerpo_guardar
+
+        assert 'method: "DELETE"' in app_js
+        assert "/api/presupuestos/${" in app_js
+
+
+def test_pwa_toast_impacto_presupuestos_al_guardar_gasto_y_sw_cache_25(tmp_path: Path) -> None:
+    """Valida toast de impacto presupuestal al guardar/editar gasto y bump de CACHE_SHELL (#25)."""
+    with _crear_cliente_pwa(tmp_path) as client:
+        app_js = client.get("/static/js/app.js").text
+        sw_js = client.get("/sw.js").text
+
+        # Toast con impacto presupuestal al guardar/editar en #tab-registrar
+        assert "async function consultarImpactoPresupuestosGasto(" in app_js
+        assert "function construirResumenImpactoPresupuestos(" in app_js
+
+        bloque_consulta = re.search(
+            r"async function consultarImpactoPresupuestosGasto\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_consulta is not None
+        assert "/api/presupuestos" in bloque_consulta.group(0)
+        assert "en_fecha" in bloque_consulta.group(0)
+
+        bloque_resumen = re.search(
+            r"function construirResumenImpactoPresupuestos\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_resumen is not None
+        cuerpo_resumen = bloque_resumen.group(0)
+        assert "restante_cop" in cuerpo_resumen
+        assert "porcentaje_consumido" in cuerpo_resumen
+        assert "excedido por" in cuerpo_resumen.lower()
+
+        bloque_gasto = re.search(
+            r"async function manejarGuardarGasto\([^)]*\)\s*\{.*?\n  \}",
+            app_js,
+            re.DOTALL,
+        )
+        assert bloque_gasto is not None
+        assert "consultarImpactoPresupuestosGasto(" in bloque_gasto.group(0)
+
+        # Incremento de CACHE_SHELL en sw.js (ya no v1)
+        match_cache = re.search(r'CACHE_SHELL\s*=\s*"finanzas-pwa-shell-v(\d+)"', sw_js)
+        assert match_cache is not None
+        assert int(match_cache.group(1)) >= 2

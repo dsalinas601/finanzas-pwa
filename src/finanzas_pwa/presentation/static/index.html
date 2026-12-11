@@ -327,7 +327,91 @@
         <div id="lista-movimientos" class="stack-sm" aria-live="polite"></div>
       </section>
 
-      <!-- Vista 3: Dashboard operativo del mes y descargas -->
+      <!-- Vista 3: Presupuestos por etiqueta y periodo -->
+      <section id="tab-presupuestos" class="tab-panel hidden" aria-labelledby="titulo-presupuestos">
+        <div class="section-header">
+          <h2 id="titulo-presupuestos" class="section-title">Presupuestos</h2>
+          <span id="presupuestos-resumen-pill" class="badge-primary">0 vigentes</span>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="field">
+            <span class="field-label">Mostrar presupuestos</span>
+            <div id="presupuestos-filtro-estado" class="chips-wrap" role="radiogroup" aria-label="Filtro de presupuestos">
+              <button type="button" class="chip chip-active" data-estado-presupuesto="vigentes">Vigentes</button>
+              <button type="button" class="chip" data-estado-presupuesto="todos">Todos</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lista-presupuestos" class="stack-sm" aria-live="polite"></div>
+
+        <!-- Formulario crear / editar / repetir presupuesto -->
+        <article id="card-form-presupuesto" class="card stack-sm">
+          <div class="card-header-inline">
+            <h3 id="titulo-form-presupuesto" class="card-title">Nuevo presupuesto</h3>
+            <button id="btn-cancelar-presupuesto" type="button" class="btn btn-ghost btn-sm hidden">
+              Cancelar
+            </button>
+          </div>
+          <p id="subtitulo-form-presupuesto" class="card-note hidden"></p>
+
+          <form id="form-presupuesto" class="stack-sm" novalidate>
+            <input id="presupuesto-edit-id" type="hidden" value="">
+            <input id="presupuesto-repetir-id" type="hidden" value="">
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="presupuesto-nombre" class="field-label">Nombre</label>
+                <input
+                  id="presupuesto-nombre"
+                  type="text"
+                  maxlength="80"
+                  required
+                  placeholder="Ej. Mercado quincena, Servicios mes..."
+                  class="input input-sm"
+                >
+              </div>
+              <div class="field">
+                <label for="presupuesto-etiqueta" class="field-label">Etiqueta</label>
+                <select id="presupuesto-etiqueta" class="input input-sm" required></select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="presupuesto-monto" class="field-label">Monto tope (COP)</label>
+              <input
+                id="presupuesto-monto"
+                type="text"
+                inputmode="numeric"
+                required
+                placeholder="700000"
+                class="input input-sm"
+              >
+              <span id="presupuesto-monto-preview" class="field-hint">$ 0</span>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="presupuesto-desde" class="field-label">Desde</label>
+                <input id="presupuesto-desde" type="date" required class="input input-sm">
+              </div>
+              <div class="field">
+                <label for="presupuesto-hasta" class="field-label">Hasta</label>
+                <input id="presupuesto-hasta" type="date" required class="input input-sm">
+              </div>
+            </div>
+
+            <p id="presupuesto-error" class="alert-error hidden" role="alert"></p>
+
+            <button id="btn-guardar-presupuesto" type="submit" class="btn btn-primary btn-sm">
+              Guardar presupuesto
+            </button>
+          </form>
+        </article>
+      </section>
+
+      <!-- Vista 4: Dashboard operativo del mes y descargas -->
       <section id="tab-resumen" class="tab-panel hidden" aria-labelledby="titulo-resumen">
         <div class="section-header">
           <h2 id="titulo-resumen" class="section-title">Resumen del mes</h2>
@@ -688,6 +772,10 @@
       <button type="button" class="nav-item" data-tab="movimientos">
         <span class="nav-icon" aria-hidden="true">&#9776;</span>
         <span>Movimientos</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="presupuestos">
+        <span class="nav-icon" aria-hidden="true">&#9673;</span>
+        <span>Presupuestos</span>
       </button>
       <button type="button" class="nav-item" data-tab="resumen">
         <span class="nav-icon" aria-hidden="true">&#9636;</span>
