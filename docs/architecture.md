@@ -21,23 +21,25 @@ src/finanzas_pwa/
 ## 2. Capas y Responsabilidades
 
 ### `domain/` (Núcleo Puro — 0 dependencias externas)
-- Entidades y proyecciones: `Usuario`, `Gasto`, `Etiqueta`, `PlantillaRapida`, `ResumenAnalitico`.
+- Entidades y proyecciones: `Usuario`, `Gasto`, `Etiqueta`, `PlantillaRapida`, `ResumenAnalitico`, `Presupuesto`, `EstadoPresupuesto`.
 - Catálogos cerrados como `Enum`:
   - `Categoria`: `Alimentación`, `Transporte`, `Salud`, `Hogar`, `Oficina / Trabajo`, `Obligaciones / Deudas`, `Educación`, `Ocio / Familia`, `Cuidado Personal`, `Otros`.
   - `Beneficiario`: `Daniel`, `Lina`, `Hogar`, `Familia`, `Liam`, `Negocio`, `Otro`.
   - `Pagador`: `Daniel`, `Lina`, `Compartido`.
   - `MetodoPago`: `Efectivo`, `Débito`, `Crédito`, `Transferencia`.
-- Reglas de validación (montos COP `1..100_000_000`, normalización de `slug` `^[a-z0-9-]{1,40}$`, máximo 10 etiquetas por gasto, fechas `America/Bogota` con máximo `+1 día` futuro, longitudes de descripción `1..160` y notas `<= 500`) y **toda** la lógica de agregación analítica (`ResumenAnalitico`).
+  - `FasePresupuesto`: `programado`, `en_curso`, `cerrado` y `SemaforoPresupuesto`: `ok`, `en_riesgo`, `excedido`.
+- Reglas de validación (montos COP `1..100_000_000`, normalización de `slug` `^[a-z0-9-]{1,40}$`, máximo 10 etiquetas por gasto, fechas de gasto `America/Bogota` con máximo `+1 día` futuro, presupuestos con 1 etiqueta normalizada y rango `desde <= hasta` de hasta `366 días` admitiendo fechas futuras, longitudes de descripción `1..160` y notas `<= 500`) y **toda** la lógica de agregación analítica (`ResumenAnalitico`) y cálculo de presupuestos (`EstadoPresupuesto`, siguiente periodo).
 - **Prohibiciones:** prohibido importar `fastapi`, `sqlite3`, `pydantic` (en cualquier forma), leer variables de entorno, acceder a disco/red o depender del reloj del sistema sin inyección.
 - **Cobertura obligatoria:** `100%` en `src/finanzas_pwa/domain/*`.
 
 ### `application/` (Casos de Uso y Puertos)
-- Servicios de aplicación: `RegistrarGasto`, `ConsultarAnalitica`, `AutenticarUsuario`, `ExportarReporte`, `GestionarEtiquetas`, `GestionarPlantillas`, `AdministrarUsuarios`, `RespaldarBaseDatos`.
+- Servicios de aplicación: `RegistrarGasto`, `ConsultarAnalitica`, `AutenticarUsuario`, `ExportarReporte`, `GestionarEtiquetas`, `GestionarPlantillas`, `GestionarPresupuestos`, `AdministrarUsuarios`, `RespaldarBaseDatos`.
 - Puertos (`typing.Protocol`):
   - `GastoRepositoryPort`
   - `EtiquetaRepositoryPort`
   - `UsuarioRepositoryPort`
   - `PlantillaRepositoryPort`
+  - `PresupuestoRepositoryPort`
   - `PasswordHasherPort`
   - `SessionTokenPort`
   - `LoginRateLimiterPort`
@@ -46,12 +48,12 @@ src/finanzas_pwa/
 - **Prohibiciones:** prohibido importar `fastapi`, `sqlite3`, `argon2`, `itsdangerous` o ejecutar I/O directo.
 
 ### `infrastructure/` (Adaptadores de Salida)
-- `SqliteGastoRepository`, `SqliteEtiquetaRepository`, `SqliteUsuarioRepository`, `SqlitePlantillaRepository`: persistencia transaccional SQLite (`PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`), migraciones idempotentes mediante `PRAGMA user_version` (`migrations/NNN_<descripcion>.sql`), sin agregaciones analíticas en SQL.
+- `SqliteGastoRepository`, `SqliteEtiquetaRepository`, `SqliteUsuarioRepository`, `SqlitePlantillaRepository`, `SqlitePresupuestoRepository`: persistencia transaccional SQLite (`PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`), migraciones idempotentes mediante `PRAGMA user_version` (`migrations/NNN_<descripcion>.sql`), sin agregaciones analíticas en SQL.
 - `SqliteDatabaseBackup`: respaldo consistente en caliente vía `sqlite3.Connection.backup()` hacia `./data/backups/finanzas_YYYYMMDD_HHMMSS.db`.
 - `Argon2PasswordHasher`: hashing y verificación con `argon2-cffi`.
 - `SignedCookieSessionAdapter`: firma, validación y renovación deslizante de tokens de sesión con `itsdangerous`.
 - `InMemoryLoginRateLimiter`: límite de 5 intentos fallidos en 15 minutos por `username`.
-- `CsvReportExporter` (separador `;`, UTF-8 con BOM, etiquetas unidas con `|`) y `MarkdownReportExporter` (reporte determinista en 11 secciones para análisis con IA).
+- `CsvReportExporter` (separador `;`, UTF-8 con BOM, etiquetas unidas con `|`) y `MarkdownReportExporter` (reporte determinista en 12 secciones para análisis con IA, incluyendo presupuestos del periodo).
 - Logger estructurado JSON Lines hacia `stdout` (nunca registra contraseñas, hashes, `SECRET_KEY` ni cookies).
 
 ### `presentation/` (Adaptadores de Entrada — Web + API)
@@ -95,6 +97,6 @@ src/finanzas_pwa/
 
 ## 6. Reglas de Persistencia y Seguridad Clave [CERRADO]
 - Un solo archivo SQLite (`DATABASE_PATH`, default `./data/finanzas.db`) con `PRAGMA foreign_keys = ON` y `PRAGMA journal_mode = WAL`.
-- Índices obligatorios: `gastos(fecha)`, `gastos(categoria)`, `gastos(beneficiario)`, `gastos(es_hormiga)`, `gasto_etiquetas(etiqueta_id)`.
-- Transacción única por alta/edición de gasto + `gasto_etiquetas`; eliminación física con `ON DELETE CASCADE`.
+- Índices obligatorios: `gastos(fecha)`, `gastos(categoria)`, `gastos(beneficiario)`, `gastos(es_hormiga)`, `gasto_etiquetas(etiqueta_id)`, `presupuestos(etiqueta_id)` y `presupuestos(desde, hasta)`.
+- Transacción única por alta/edición de gasto + `gasto_etiquetas`; eliminación física con `ON DELETE CASCADE`; en `presupuestos`, integridad referencial `etiqueta_id -> etiquetas(id) ON DELETE RESTRICT` (sin almacenar saldos materializados).
 - `SECRET_KEY` obligatoria (`>= 32` caracteres) al arrancar; sin `SEED_USERS` en texto plano ni registro público web.

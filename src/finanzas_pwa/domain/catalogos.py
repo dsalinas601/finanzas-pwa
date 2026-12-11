@@ -45,3 +45,19 @@ class MetodoPago(StrEnum):
     DEBITO = "Débito"
     CREDITO = "Crédito"
     TRANSFERENCIA = "Transferencia"
+
+
+class FasePresupuesto(StrEnum):
+    """Fase temporal de un presupuesto respecto a la fecha de referencia."""
+
+    PROGRAMADO = "programado"
+    EN_CURSO = "en_curso"
+    CERRADO = "cerrado"
+
+
+class SemaforoPresupuesto(StrEnum):
+    """Estado de salud presupuestal calculado según consumo y ritmo temporal."""
+
+    OK = "ok"
+    EN_RIESGO = "en_riesgo"
+    EXCEDIDO = "excedido"

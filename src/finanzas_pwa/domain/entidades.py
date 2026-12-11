@@ -9,6 +9,7 @@ from finanzas_pwa.domain.validaciones import (
     MAX_LONGITUD_DESCRIPCION,
     MAX_LONGITUD_NOMBRE_ETIQUETA,
     MAX_LONGITUD_NOMBRE_PLANTILLA,
+    MAX_LONGITUD_NOMBRE_PRESUPUESTO,
     MAX_LONGITUD_NOMBRE_USUARIO,
     asignar_color_etiqueta,
     normalizar_slug,
@@ -21,6 +22,7 @@ from finanzas_pwa.domain.validaciones import (
     validar_id_positivo,
     validar_monto_cop,
     validar_notas,
+    validar_rango_presupuesto,
     validar_texto_requerido,
     validar_username,
 )
@@ -272,3 +274,55 @@ class PlantillaRapida:
             "es_fijo",
             validar_booleano(self.es_fijo, campo="es_fijo"),
         )
+
+
+@dataclass(frozen=True)
+class Presupuesto:
+    """Presupuesto asignado a una etiqueta normalizada durante un rango de fechas."""
+
+    nombre: str
+    etiqueta: str
+    monto_cop: int
+    desde: date
+    hasta: date
+    id: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if self.id is not None:
+            object.__setattr__(self, "id", validar_id_positivo(self.id, campo="id"))
+        object.__setattr__(
+            self,
+            "nombre",
+            validar_texto_requerido(
+                self.nombre,
+                campo="nombre",
+                max_longitud=MAX_LONGITUD_NOMBRE_PRESUPUESTO,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "etiqueta",
+            normalizar_slug(self.etiqueta, campo="etiqueta"),
+        )
+        object.__setattr__(
+            self,
+            "monto_cop",
+            validar_monto_cop(self.monto_cop, campo="monto_cop"),
+        )
+        desde_valido, hasta_valido = validar_rango_presupuesto(self.desde, self.hasta)
+        object.__setattr__(self, "desde", desde_valido)
+        object.__setattr__(self, "hasta", hasta_valido)
+        if self.created_at is not None:
+            object.__setattr__(
+                self,
+                "created_at",
+                validar_datetime_utc(self.created_at, campo="created_at"),
+            )
+        if self.updated_at is not None:
+            object.__setattr__(
+                self,
+                "updated_at",
+                validar_datetime_utc(self.updated_at, campo="updated_at"),
+            )

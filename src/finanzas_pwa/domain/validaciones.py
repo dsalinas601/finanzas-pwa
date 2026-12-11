@@ -18,6 +18,8 @@ MAX_LONGITUD_SLUG = 40
 MAX_LONGITUD_NOMBRE_ETIQUETA = 60
 MAX_LONGITUD_NOMBRE_USUARIO = 80
 MAX_LONGITUD_NOMBRE_PLANTILLA = 80
+MAX_LONGITUD_NOMBRE_PRESUPUESTO = 80
+MAX_DIAS_PRESUPUESTO = 366
 MAX_DIAS_FUTURO_GASTO = 1
 
 ZONA_HORARIA_BOGOTA = ZoneInfo("America/Bogota")
@@ -261,6 +263,34 @@ def validar_fecha_gasto(
                 campo=campo,
             )
     return fecha
+
+
+def validar_fecha_pura(fecha: date, *, campo: str) -> date:
+    """Valida que un valor sea una fecha pura (date y no datetime)."""
+    if not isinstance(fecha, date) or isinstance(fecha, datetime):
+        raise ValidacionDominioError(
+            f"El campo '{campo}' debe ser una fecha válida en formato YYYY-MM-DD.",
+            campo=campo,
+        )
+    return fecha
+
+
+def validar_rango_presupuesto(desde: date, hasta: date) -> tuple[date, date]:
+    """Valida el rango [desde, hasta] de un presupuesto (hasta >= desde, máx. 366 días)."""
+    desde_valido = validar_fecha_pura(desde, campo="desde")
+    hasta_valido = validar_fecha_pura(hasta, campo="hasta")
+    if hasta_valido < desde_valido:
+        raise ValidacionDominioError(
+            "La fecha 'hasta' no puede ser anterior a 'desde'.",
+            campo="hasta",
+        )
+    dias_totales = (hasta_valido - desde_valido).days + 1
+    if dias_totales > MAX_DIAS_PRESUPUESTO:
+        raise ValidacionDominioError(
+            f"El rango del presupuesto no puede superar {MAX_DIAS_PRESUPUESTO} días.",
+            campo="hasta",
+        )
+    return desde_valido, hasta_valido
 
 
 def validar_username(username: str, *, campo: str = "username") -> str:
